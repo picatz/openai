@@ -53,8 +53,7 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 			}
 			opts := app.platformOptions(cmd)
 			if app.baseURL != "" {
-				u, err := url.Parse(app.baseURL)
-				if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+				if !validBaseURL(app.baseURL) {
 					return fmt.Errorf("base URL must be an HTTP(S) URL without credentials, query, or fragment")
 				}
 				opts = append(opts, option.WithBaseURL(app.baseURL))
@@ -78,4 +77,9 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	root.PersistentFlags().BoolVar(&app.webSearch, "web-search", false, "Enable the Responses web search tool")
 	app.addCommands(root)
 	return root
+}
+
+func validBaseURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Hostname() != "" && (u.Scheme == "https" || u.Scheme == "http") && u.User == nil && u.RawQuery == "" && !u.ForceQuery && u.Fragment == ""
 }

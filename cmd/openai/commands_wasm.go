@@ -14,7 +14,7 @@ func (app *application) addCommands(root *cobra.Command) {
 		Use: "chat [prompt]", Short: "Create a Chat Completion", Args: cobra.ArbitraryArgs, RunE: app.createChat,
 	})
 	// Never turn a native command and its arguments into a prompt.
-	for _, name := range []string{"audio", "auth", "assistant", "codex", "daemon", "dots", "image", "live", "sessions"} {
+	for _, name := range []string{"audio", "auth", "assistant", "codex", "daemon", "doctor", "dots", "image", "live", "sessions"} {
 		root.AddCommand(&cobra.Command{Use: name, Hidden: true, RunE: func(cmd *cobra.Command, _ []string) error { return errors.New(cmd.Name() + " requires the native CLI") }})
 	}
 }

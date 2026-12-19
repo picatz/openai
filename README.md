@@ -33,6 +33,15 @@ Use `responses`, `chat` or `decisions` with a prompt argument or stdin. The host
 
 CI runs the command tests in Node with simulated HTTP responses. It also checks compilation for `GOOS=wasip1 GOARCH=wasm`. Standard WASI Preview 1 lacks outbound HTTP. Use native builds for local sessions, Dots, background work, Live, ChatGPT sign-in and Codex.
 
+## Offline diagnostics
+
+```sh
+openai doctor
+openai doctor --require api-key,endpoint -o json
+```
+
+Doctor checks local configuration without contacting a service, running Codex or creating files. It omits account names, URLs, paths and credentials. A broken configuration or unmet requirement returns a nonzero exit status. Missing optional tools and sign-ins are informational. Agents can parse stdout as a JSON object with `ok` and `checks` even when a check fails. Each check has a stable `name`, a `status` and a human-readable `message`. Check names are listed in `doctor --help`.
+
 ## ChatGPT sign-in
 
 Run `openai auth login` and open the short-lived link in a browser on the same computer. Eligible users can grant [ChatGPT plan access](https://developers.openai.com/siwc/token-sharing-open-source/). To keep separate registrations, supply a local label such as `openai auth login work`. The default label is `default`.
