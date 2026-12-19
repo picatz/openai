@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -130,4 +131,27 @@ func (a *Agents) request(req *http.Request, expected int, out any) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+a.token)
 	return doJSON(req, a.transport, expected, out)
+}
+
+// Wait polls a run every five seconds until it leaves queued or in_progress.
+// A suspended, failed or unknown state is returned for the caller to handle.
+// The deadline limits observation only. It never cancels or retries a run.
+func (a *Agents) Wait(ctx context.Context, channel, id string) (Run, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return Run{}, errors.New("waiting for an agent run requires a deadline")
+	}
+	for {
+		result, err := a.Status(ctx, channel, id)
+		if err != nil {
+			return Run{}, err
+		}
+		if result.Status != "queued" && result.Status != "in_progress" {
+			return result, nil
+		}
+		select {
+		case <-ctx.Done():
+			return Run{}, ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+	}
 }

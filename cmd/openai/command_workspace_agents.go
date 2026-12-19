@@ -20,6 +20,7 @@ func newWorkspaceAgentsCommand(app *application, transport http.RoundTripper) *c
 	var apply bool
 	trigger := &cobra.Command{Use: "trigger <trigger-id> [prompt]", Short: "Preview or submit a published agent run", Args: cobra.MinimumNArgs(1)}
 	status := &cobra.Command{Use: "status <trigger-id> <run-id>", Short: "Check a published agent run", Args: cobra.ExactArgs(2)}
+	wait := &cobra.Command{Use: "wait <trigger-id> <run-id>", Short: "Wait for completion or intervention within --timeout", Args: cobra.ExactArgs(2)}
 	trigger.Flags().BoolVar(&apply, "apply", false, "Submit the run")
 	trigger.Flags().StringVar(&input.ConversationKey, "conversation-key", "", "Continue a conversation for this key")
 	trigger.Flags().StringVar(&input.IdempotencyKey, "idempotency-key", "", "Stable key for retries of one event")
@@ -66,25 +67,44 @@ func newWorkspaceAgentsCommand(app *application, transport http.RoundTripper) *c
 			_, err = fmt.Fprintln(out, result.ID, tableCell(result.ConversationURL))
 			return err
 		}
-		result, err := client.Status(ctx, args[0], args[1])
+		read := client.Status
+		if cmd == wait {
+			if app.timeout == 0 {
+				return errors.New("wait requires a positive --timeout")
+			}
+			read = client.Wait
+		}
+		result, err := read(ctx, args[0], args[1])
 		if err != nil {
 			return err
 		}
-		if app.output == "json" {
-			return json.NewEncoder(out).Encode(result)
+		if err := printAgentRun(cmd, app.output, result); err != nil {
+			return err
 		}
-		fields := []any{result.ID, tableCell(result.Status)}
-		if result.Error != nil {
-			fields = append(fields, tableCell(result.Error.Code))
+		if cmd == wait && result.Status != "completed" {
+			return errors.New("agent run did not complete successfully; check the returned status")
 		}
-		if result.ConversationURL != "" {
-			fields = append(fields, tableCell(result.ConversationURL))
-		}
-		_, err = fmt.Fprintln(out, fields...)
-		return err
+		return nil
 	}
+	wait.RunE = run
 	trigger.RunE = run
 	status.RunE = run
-	root.AddCommand(trigger, status)
+	root.AddCommand(trigger, status, wait)
 	return root
+}
+
+func printAgentRun(cmd *cobra.Command, format string, result workspace.Run) error {
+	out := cmd.OutOrStdout()
+	if format == "json" {
+		return json.NewEncoder(out).Encode(result)
+	}
+	fields := []any{result.ID, tableCell(result.Status)}
+	if result.Error != nil {
+		fields = append(fields, tableCell(result.Error.Code))
+	}
+	if result.ConversationURL != "" {
+		fields = append(fields, tableCell(result.ConversationURL))
+	}
+	_, err := fmt.Fprintln(out, fields...)
+	return err
 }

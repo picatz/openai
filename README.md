@@ -91,9 +91,12 @@ Use the [Workspace Agents API](https://developers.openai.com/workspace-agents/tr
 openai workspace agents trigger "$trigger_id" "Summarize this week's changes"
 openai workspace agents trigger "$trigger_id" --apply --idempotency-key "$event_id" -o json < request.txt
 openai workspace agents status "$trigger_id" "$run_id"
+openai workspace agents wait "$trigger_id" "$run_id" --timeout 10m -o json
 ```
 
 Preview is offline. Applying can consume credits and run the agent's configured tools. Use a unique event ID per submission and reuse it only to retry that event. Set `--conversation-key` to continue a thread. Save the returned `agent_trigger_run_id` for beta status checks. Open the conversation URL in ChatGPT to read the reply or handle a suspended run.
+
+For scripts, `wait` checks immediately and every five seconds. It prints the final observed run and exits successfully only for `completed`. A suspended, failed or unfamiliar state stops polling with a nonzero exit. A timeout stops local polling and leaves the remote run alone. Repeat with the same IDs to resume waiting.
 
 ## API organization inventory
 
