@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"iter"
 
-	"github.com/cockroachdb/pebble"
+	"github.com/cockroachdb/pebble/v2"
 	"github.com/picatz/openai/internal/chat/storage"
 )
 
