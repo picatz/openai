@@ -73,6 +73,16 @@ Pause and resume preview locally. Add `--apply` to submit a change. A pause prev
 
 Keep full Dot IDs intact. Even an empty page can have `has_more: true`. Continue with `--page` set to `next` and the same limit. The catalog is eventually consistent. Use `get` to check a specific Dot. A null status means unavailable.
 
+### Message your own ChatGPT Dot
+
+Connect [email in your Dot profile](https://learn.chatgpt.com/docs/dots/channels#email) if available. Set `CHATGPT_DOT_EMAIL` to its address at `dotmail.com` or your workspace subdomain. Draft a request locally without an admin key.
+
+```sh
+openai workspace dots draft --subject "Weekly brief" "Summarize my open decisions." > brief.eml
+```
+
+Review the draft and send it from the email address associated with your ChatGPT account. The CLI never sends mail or verifies mailbox ownership. Use stdin for private input and protect saved drafts. Use `-o json` for an unsent message object. Configure rules, channels, apps and computer access in [your Dot profile](https://learn.chatgpt.com/docs/dots/controls).
+
 ## API organization inventory
 
 Provide `OPENAI_ADMIN_KEY` through a secret manager for these native, read-only commands. They require the standard API endpoint, refuse redirects and use separate credentials from inference and ChatGPT sign-in. These commands cover API organizations. They do not administer ChatGPT Enterprise workspaces.

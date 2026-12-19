@@ -36,6 +36,7 @@ func newWorkspaceCommand(app *application, transport http.RoundTripper) *cobra.C
 	}}
 	dots := &cobra.Command{Use: "dots", Short: "Manage personal ChatGPT Dots as a workspace admin"}
 	root.AddCommand(dots)
+	dots.AddCommand(newDotDraftCommand(app))
 	var id, page string
 	var limit int
 	dots.PersistentFlags().StringVar(&id, "workspace", os.Getenv("CHATGPT_WORKSPACE_ID"), "ChatGPT workspace UUID (CHATGPT_WORKSPACE_ID)")
