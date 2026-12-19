@@ -213,11 +213,13 @@ func TestPTYActiveShutdownAndTerminalRestore(t *testing.T) {
 
 func TestPTYPasteRepeatedTurnsAndInterrupt(t *testing.T) {
 	h := openTerminal(t, false)
-	h.write("\x1b[200~first\nsecond\x1b[201~\nthird")
-	h.waitOutput("third")
+	// Incremental redraws can split words across frames. Wait for a unique
+	// final character, then verify the complete prompt at the backend.
+	h.write("\x1b[200~first\nsecond\x1b[201~\nthird!")
+	h.waitOutput("!")
 	h.noPrompt()
 	h.write("\r")
-	h.prompt("first\nsecond\nthird")
+	h.prompt("first\nsecond\nthird!")
 	h.backend.events <- nextMsg{event: event("begin", "first", 1, 1)}
 	h.waitNext(2)
 	h.waitOutput("running")
@@ -228,8 +230,8 @@ func TestPTYPasteRepeatedTurnsAndInterrupt(t *testing.T) {
 		t.Fatal("Ctrl+C did not interrupt")
 	}
 	h.waitOutput("awaiting final turn state")
-	h.write("next\r")
-	h.waitOutput("next")
+	h.write("next#\r")
+	h.waitOutput("#")
 	h.noPrompt()
 	select {
 	case <-h.backend.interruptSent:
@@ -242,7 +244,7 @@ func TestPTYPasteRepeatedTurnsAndInterrupt(t *testing.T) {
 	h.waitNext(3)
 	h.waitOutput("Turn interrupted")
 	h.write("\r")
-	h.prompt("next")
+	h.prompt("next#")
 	h.backend.events <- nextMsg{event: event("begin", "second", 2, 1)}
 	e = event("end", "second", 2, 2)
 	e.Status = "completed"

@@ -2,12 +2,21 @@
 
 An unofficial community-maintained OpenAI CLI and Go wrapper for the Codex CLI.
 
+For general API scripting, see the [official OpenAI CLI](https://developers.openai.com/api/docs/libraries/openai-cli). This project focuses on interactive chat with local history and a [Go wrapper for Codex](codex/README.md). Both CLIs install an executable named `openai` and use different command syntax.
+
 ## Install
 
-Requires Go 1.27 or newer.
+Requires Go 1.27.1 or newer. If you want this project to provide the `openai` command, run
 
 ```sh
 go install github.com/picatz/openai/cmd/openai@latest
+```
+
+If you already use the official CLI, build this one under a separate name from a checkout of this repository. Substitute `./picatz-openai` for `openai` in the examples below.
+
+```sh
+go build -o ./picatz-openai ./cmd/openai
+./picatz-openai chat --temporary
 ```
 
 For API commands, set `OPENAI_API_KEY` in your environment. Obtain a key from the [OpenAI platform](https://platform.openai.com/). Requests use your account and may incur API charges. Never commit keys or paste them into bug reports. `openai codex` uses the separately installed Codex CLI's authentication.
@@ -50,13 +59,25 @@ Flags take precedence over environment variables. The image command has its own 
 
 `openai chat --legacy` keeps the previous Chat Completions terminal and Pebble history format. Add `--temporary` for its memory-only history. Existing history at `~/.openai-cli-chat-pebble-storage-cache` is preserved; no migration or automatic deletion is performed.
 
+In the legacy terminal, `system: Talk like a pirate.` replaces the first system instruction while keeping previous turns. Enter `system:` alone to clear the instruction. Models can still follow examples in earlier replies. Start `openai chat --legacy --temporary` for a fresh conversation without changing saved history.
+
 An OpenAI-compatible Chat Completions server can be selected with:
 
 ```sh
 OPENAI_MODEL='your-local-model' OPENAI_BASE_URL='http://localhost:11434/v1/' openai chat
 ```
 
-Responses support depends on the chosen server. Both `openai chat 'prompt'` and `openai responses create 'prompt'` accept piped input, text/JSON output, and streaming. There is no automatic fallback or translation between the two APIs. Chat `--stream --output json` emits a normalized `{id,text,usage}` result; nonstream JSON preserves the full API response. Tool calls in the text-only Chat interface are rejected explicitly. The legacy terminal and image interfaces retain their existing output behavior.
+Responses support depends on the chosen server. Both `openai chat 'prompt'` and `openai responses create 'prompt'` accept piped input, text/JSON output, and streaming. There is no automatic fallback or translation between the two APIs. Chat `--stream --output json` emits a normalized `{id,text,usage}` result; nonstream JSON preserves the full API response. Tool calls in the text-only Chat interface are rejected explicitly. The legacy terminal retains its existing output behavior.
+
+## Images
+
+`openai image` defaults to `gpt-image-2`. Text output uses a data URL for base64 images and keeps ordinary URLs from compatible servers. Data URLs can be large. To save a single PNG with `jq` and GNU `base64`, run
+
+```sh
+openai image 'A lighthouse in fog' --output json | jq -er '.data[0].b64_json' | base64 --decode > lighthouse.png
+```
+
+Use `--model`, `--quality`, `--size`, and `--n` to override generation settings. Describe the style in the prompt for GPT Image. The `--style` flag is for legacy providers. Explicit `--model dall-e-3` keeps the old HD, vivid, 1792×1024 defaults on servers that still support it.
 
 ## Interactive chat and local sessions
 
@@ -183,6 +204,8 @@ Control/transcript/backend events are logged only when `--event-log events.jsonl
 Tests cover synthetic PCM, protocol ordering, acknowledged mute/unmute, cancellation/backpressure, final-usage collection, truncation/timeouts, and loopback WebSocket/auth/redirect contracts. Real GPT-Live service behavior, audio quality, microphone access, and playback are untested. See [GPT-Live WebSockets](https://developers.openai.com/api/docs/guides/voice-websockets?api=live) and [session lifecycle](https://developers.openai.com/api/docs/guides/live-conversations).
 
 ### Interactive Codex workspace
+
+The legacy Responses terminal (`openai --legacy`) runs `@codex <prompt>` in read-only mode using the installed Codex model configuration. Use `openai codex exec --model MODEL 'prompt'` for an explicit override.
 
 Run `openai codex tui --cd ./project` in a terminal to open a fresh thread using
 the separately installed Codex app-server. Enter sends a prompt, Alt+Enter or
