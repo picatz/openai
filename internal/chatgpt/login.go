@@ -12,7 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/picatz/jose/pkg/jwk/jwkhttp"
+	"github.com/picatz/openai/internal/oidc"
 	"golang.org/x/oauth2"
 )
 
@@ -60,7 +61,7 @@ func login(ctx context.Context, dir, name string, client *http.Client, show func
 		Endpoint: oauth2.Endpoint{AuthURL: issuer + "/api/accounts/authorize", TokenURL: tokenURL, AuthStyle: oauth2.AuthStyleInParams},
 		Scopes:   strings.Fields("openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"),
 	}
-	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier), oidc.Nonce(nonce), oauth2.SetAuthURLParam("resource", resource), oauth2.SetAuthURLParam("ext_agent_host_id", host)}
+	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("nonce", nonce), oauth2.SetAuthURLParam("resource", resource), oauth2.SetAuthURLParam("ext_agent_host_id", host)}
 	if cfg.ClientID == "" {
 		cfg.ClientID = registration
 		opts = append(opts, oauth2.SetAuthURLParam("agent_name_hint", "picatz_openai"))
@@ -84,22 +85,22 @@ func login(ctx context.Context, dir, name string, client *http.Client, show func
 	} else if id != "" && id != cfg.ClientID {
 		return errors.New("ChatGPT registration mismatch")
 	}
-	ctx = oidc.ClientContext(ctx, client)
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, client)
 	tok, err := cfg.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(verifier), oauth2.SetAuthURLParam("resource", resource))
 	if err != nil {
 		return errors.New("ChatGPT code exchange failed; restart sign-in")
 	}
 	raw, _ := tok.Extra("id_token").(string)
-	keys := oidc.NewRemoteKeySet(ctx, issuer+"/.well-known/jwks.json")
-	verified, err := oidc.NewVerifier(issuer, keys, &oidc.Config{ClientID: cfg.ClientID}).Verify(ctx, raw)
-	if err != nil || verified.Nonce != nonce || verified.Subject == "" {
+	keys := &jwkhttp.Keys{URL: issuer + "/.well-known/jwks.json", Client: client}
+	subject, err := oidc.Subject(ctx, keys, issuer, cfg.ClientID, nonce, raw)
+	if err != nil {
 		return errors.New("ChatGPT identity verification failed")
 	}
-	if previous.Subject != "" && previous.Subject != verified.Subject {
+	if previous.Subject != "" && previous.Subject != subject {
 		return errors.New("identity changed; use a separate account name")
 	}
 	scope, _ := tok.Extra("scope").(string)
-	a := account{ClientID: cfg.ClientID, Subject: verified.Subject, IDToken: raw, AccessToken: tok.AccessToken, RefreshToken: tok.RefreshToken, Expiry: tok.Expiry, Scopes: strings.Fields(scope)}
+	a := account{ClientID: cfg.ClientID, Subject: subject, IDToken: raw, AccessToken: tok.AccessToken, RefreshToken: tok.RefreshToken, Expiry: tok.Expiry, Scopes: strings.Fields(scope)}
 	if !a.allowed() || !strings.EqualFold(tok.TokenType, "Bearer") || !tok.Valid() || tok.Expiry.IsZero() || a.RefreshToken == "" {
 		return errors.New("ChatGPT plan access was not granted or the token response was incomplete")
 	}
