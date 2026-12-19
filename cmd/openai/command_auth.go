@@ -15,7 +15,7 @@ func newAuthCommand() *cobra.Command {
 	var dir string
 	auth := &cobra.Command{
 		Use:   "auth",
-		Short: "Manage this CLI's ChatGPT sign-in independently of Codex and API keys",
+		Short: "Manage ChatGPT sign-in and exchange workload identities",
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			for _, name := range []string{"base-url", "model", "web-search", "timeout", "stream", "session", "history-dir", "legacy", "temporary"} {
 				if cmd.Flags().Changed(name) {
@@ -25,6 +25,9 @@ func newAuthCommand() *cobra.Command {
 			format, _ := cmd.Flags().GetString("output")
 			if format != "text" && !((cmd.Name() == "status" || cmd.Name() == "models") && format == "json") {
 				return fmt.Errorf("unsupported auth output format %q", format)
+			}
+			if cmd.Name() == "workload-token" {
+				return nil
 			}
 			var err error
 			dir, err = chatgpt.Directory()
@@ -95,7 +98,7 @@ func newAuthCommand() *cobra.Command {
 			return nil
 		},
 	}
-	auth.AddCommand(login, status, logout, models)
+	auth.AddCommand(login, status, logout, models, newWorkloadCommand(nil))
 	return auth
 }
 
