@@ -2,12 +2,21 @@
 
 An unofficial community-maintained OpenAI CLI and Go wrapper for the Codex CLI.
 
+For general API scripting, see the [official OpenAI CLI](https://developers.openai.com/api/docs/libraries/openai-cli). This project focuses on interactive chat with local history and a [Go wrapper for Codex](codex/README.md). Both CLIs install an executable named `openai` and use different command syntax.
+
 ## Install
 
-Requires Go 1.27 or newer.
+Requires Go 1.27.1 or newer. If you want this project to provide the `openai` command, run
 
 ```sh
 go install github.com/picatz/openai/cmd/openai@latest
+```
+
+If you already use the official CLI, build this one under a separate name from a checkout of this repository. Substitute `./picatz-openai` for `openai` in the examples below.
+
+```sh
+go build -o ./picatz-openai ./cmd/openai
+./picatz-openai chat --temporary
 ```
 
 For API commands, set `OPENAI_API_KEY` in your environment. Obtain a key from the [OpenAI platform](https://platform.openai.com/). Requests use your account and may incur API charges. Never commit keys or paste them into bug reports. `openai codex` uses the separately installed Codex CLI's authentication.

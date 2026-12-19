@@ -3,6 +3,7 @@
 #
 # Binaries for programs and plugins
 /openai
+/picatz-openai
 *.exe
 *.exe~
 *.dll
