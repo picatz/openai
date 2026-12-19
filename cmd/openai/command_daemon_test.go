@@ -76,7 +76,7 @@ func TestDetachedDaemon(t *testing.T) {
 }
 
 func TestWorkerEnvironment(t *testing.T) {
-	env := []string{"HOME=/home/demo", "OPENAI_ADMIN_KEY=private", "openai_admin_key=private", "OPENAI_WEBHOOK_SECRET=private", "OPENAI_API_URL=unused", "OPENAI_BASE_URL=unused", "OPENAI_API_KEY=inference", "OPENAI_PROJECT_ID=team"}
+	env := []string{"HOME=/home/demo", "CHATGPT_ADMIN_KEY=private", "OPENAI_ADMIN_KEY=private", "openai_admin_key=private", "OPENAI_WEBHOOK_SECRET=private", "OPENAI_API_URL=unused", "OPENAI_BASE_URL=unused", "OPENAI_API_KEY=inference", "OPENAI_PROJECT_ID=team"}
 	app := application{}
 	if got := app.workerEnv(env); !slices.Equal(got, []string{"HOME=/home/demo", "OPENAI_API_KEY=inference", "OPENAI_PROJECT_ID=team", "OPENAI_BASE_URL=https://api.openai.com/v1/"}) {
 		t.Fatal(got)
