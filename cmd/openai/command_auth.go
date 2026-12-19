@@ -21,7 +21,7 @@ func newAuthCommand() *cobra.Command {
 				}
 			}
 			format, _ := cmd.Flags().GetString("output")
-			if format != "text" && !(cmd.Name() == "status" && format == "json") {
+			if format != "text" && !((cmd.Name() == "status" || cmd.Name() == "models") && format == "json") {
 				return fmt.Errorf("unsupported auth output format %q", format)
 			}
 			var err error
@@ -71,7 +71,29 @@ func newAuthCommand() *cobra.Command {
 			return err
 		},
 	}
-	auth.AddCommand(login, status, logout)
+	models := &cobra.Command{
+		Use: "models [name]", Short: "List models visible to a ChatGPT account", Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			plan, err := chatgpt.Open(dir, accountName(args))
+			if err != nil {
+				return err
+			}
+			rows, err := plan.Models(cmd.Context())
+			if err != nil {
+				return err
+			}
+			if format, _ := cmd.Flags().GetString("output"); format == "json" {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(rows)
+			}
+			for _, row := range rows {
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\n", row.Slug, row.Name); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+	auth.AddCommand(login, status, logout, models)
 	return auth
 }
 

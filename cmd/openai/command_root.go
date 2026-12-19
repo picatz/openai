@@ -13,6 +13,7 @@ import (
 )
 
 type application struct {
+	plan       bool
 	legacy     bool
 	temporary  bool
 	historyDir string
@@ -60,6 +61,9 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 			if app.timeout > 0 {
 				opts = append(opts, option.WithRequestTimeout(app.timeout))
 			}
+			if cmd.Flags().Changed("chatgpt") {
+				return app.usePlan(cmd)
+			}
 			app.client = openai.NewClient(append(opts, options...)...)
 			return nil
 		},
@@ -76,7 +80,7 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	root.PersistentFlags().StringVar(&app.historyDir, "history-dir", defaultHistoryDir(), "Local session history directory")
 	root.PersistentFlags().StringVar(&app.sessionID, "session", "", "Continue a local session ID, or use new to create one")
 	root.AddCommand(newAuthCommand())
-	root.AddCommand(newDotsCommand(app))
-	root.AddCommand(newResponsesCommand(app), newChatCommand(app), newImageCommand(app), newAssistantCommand(), newSessionsCommand(app), newDecisionsCommand(app), newAudioCommand(app), newLiveCommand(app), newCodexCommand())
+	root.AddCommand(withPlanFlag(newDotsCommand(app)))
+	root.AddCommand(withPlanFlag(newResponsesCommand(app)), newChatCommand(app), newImageCommand(app), newAssistantCommand(), withPlanFlag(newSessionsCommand(app)), newDecisionsCommand(app), newAudioCommand(app), newLiveCommand(app), newCodexCommand())
 	return root
 }

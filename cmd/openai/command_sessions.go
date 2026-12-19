@@ -31,7 +31,7 @@ func (app *application) endpoint() string {
 	return strings.TrimRight(app.baseURL, "/") + "/"
 }
 func (app *application) backend() sdkBackend {
-	return sdkBackend{client: &app.client, preserveReasoning: app.endpoint() == "https://api.openai.com/v1/"}
+	return sdkBackend{plan: app.plan, client: &app.client, preserveReasoning: app.endpoint() == "https://api.openai.com/v1/"}
 }
 func (app *application) session(api conversation.API) (conversation.Session, *conversation.Store, error) {
 	session := conversation.New(api, app.endpoint(), app.model)

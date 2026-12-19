@@ -112,7 +112,10 @@ func (app *application) createResponse(cmd *cobra.Command, args []string) error 
 	if app.webSearch {
 		params.Tools = []responses.ToolUnionParam{responses.ToolParamOfWebSearchPreview(responses.WebSearchPreviewToolTypeWebSearchPreview)}
 	}
-	if app.stream {
+	if app.plan {
+		params.Input = responses.ResponseNewParamsInputUnion{OfInputItemList: []responses.ResponseInputItemUnionParam{responses.ResponseInputItemParamOfMessage(prompt, responses.EasyInputMessageRoleUser)}}
+	}
+	if app.stream || app.plan {
 		return streamResponse(cmd.Context(), &app.client, params, app.output, cmd.OutOrStdout())
 	}
 	resp, err := app.client.Responses.New(cmd.Context(), params)

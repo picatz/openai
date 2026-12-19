@@ -13,11 +13,15 @@ import (
 )
 
 type sdkBackend struct {
+	plan              bool
 	client            *openai.Client
 	preserveReasoning bool
 }
 
 func (b sdkBackend) Generate(ctx context.Context, req conversation.Request, emit func(string) error) (conversation.Result, error) {
+	if b.plan && req.API != conversation.Responses {
+		return conversation.Result{}, fmt.Errorf("ChatGPT plans require Responses")
+	}
 	if req.API == conversation.Chat {
 		return b.chat(ctx, req, emit)
 	}
@@ -43,6 +47,9 @@ func (b sdkBackend) Generate(ctx context.Context, req conversation.Request, emit
 		input = append(input, message)
 	} else {
 		for _, m := range req.Messages {
+			if b.plan && m.Role == "system" {
+				m.Role = "developer"
+			}
 			message := responses.ResponseInputItemParamOfMessage(m.Content, responses.EasyInputMessageRole(m.Role))
 			raw, err := json.Marshal(message)
 			if err != nil {
