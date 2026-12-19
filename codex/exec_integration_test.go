@@ -37,7 +37,6 @@ func TestExec_Run(t *testing.T) {
 
 	firstStream, err := exec.Run(t.Context(), Args{
 		Input:       "What is the main purpose of this repository?",
-		Model:       "gpt-5-codex",
 		SandboxMode: SandboxModeWorkspaceWrite,
 		WorkingDirectory: func() string {
 			w, err := repo.Worktree()
@@ -128,7 +127,6 @@ func TestRun(t *testing.T) {
 	requireLiveTests(t)
 	for event, err := range Run(t.Context(), Args{
 		Input:       "Hello!",
-		Model:       "gpt-5-codex",
 		SandboxMode: SandboxModeReadOnly,
 	}) {
 		if err != nil {
@@ -157,7 +155,6 @@ func TestRun_MakeMultipleChanges(t *testing.T) {
 
 	for event, err := range Run(t.Context(), Args{
 		Input:           "Hello!",
-		Model:           "gpt-5-codex",
 		SandboxMode:     SandboxModeReadOnly,
 		IncludePlanTool: true,
 		FullAuto:        true,
@@ -186,7 +183,6 @@ func TestRun_MakeMultipleChanges(t *testing.T) {
 		Input: "Add an AGENTS.md file to this repository." +
 			"https://agents.md/ describes the format. https://github.com/openai/agents.md is another useful resource." +
 			" Make sure it is useful for an AI agents, but understandable for humans too, as it may be read by both.",
-		Model:           "gpt-5-codex",
 		SandboxMode:     SandboxModeWorkspaceWrite,
 		IncludePlanTool: true,
 		FullAuto:        true,
@@ -227,7 +223,6 @@ func TestRun_MakeMultipleChanges(t *testing.T) {
 	// Now remove the file to demo cleanup
 	for event, err := range Run(t.Context(), Args{
 		Input:       "Remove the AGENTS.md file you just created.",
-		Model:       "gpt-5-codex",
 		SandboxMode: SandboxModeWorkspaceWrite,
 		ThreadID:    threadID,
 		WorkingDirectory: func() string {
@@ -442,7 +437,6 @@ you should grant the GITHUB_TOKEN the least required access.
 
 To see the list of permissions available for use and their parameterized names, see Managing your personal access tokens.
 `,
-		Model:             "gpt-5-codex",
 		SandboxMode:       SandboxModeWorkspaceWrite,
 		ThreadID:          threadID,
 		OutputSchemaFile:  schemaFilePath,
