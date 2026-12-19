@@ -12,66 +12,32 @@ import (
 	"github.com/picatz/openai/internal/chat/storage/tests"
 )
 
-func TestBackend_dir(t *testing.T) {
-	b, err := backendPebble.NewBackend(t.TempDir(), nil, &storage.JSONCodec[string, string]{})
+func openBackend[V any](t *testing.T, dir string, opts *pebble.Options) *backendPebble.Backend[string, V] {
+	t.Helper()
+	b, err := backendPebble.NewBackend(dir, opts, &storage.JSONCodec[string, V]{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("open Pebble backend: %v", err)
 	}
 	if b == nil {
-		t.Fatal("nil b")
+		t.Fatal("NewBackend returned nil without an error")
 	}
-	// t.Context is canceled before cleanup; Close currently ignores its context.
 	t.Cleanup(func() {
 		if err := b.Close(context.Background()); err != nil {
-			t.Errorf("close backend: %v", err)
+			t.Errorf("close Pebble backend: %v", err)
 		}
 	})
-
-	tests.BackendSuite(t, b)
+	return b
 }
 
-func TestBackend_mem_vfs(t *testing.T) {
-	opts := &pebble.Options{
-		FS: vfs.NewMem(),
-	}
-
-	b, err := backendPebble.NewBackend("", opts, &storage.JSONCodec[string, string]{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b == nil {
-		t.Fatal("nil b")
-	}
-	// t.Context is canceled before cleanup; Close currently ignores its context.
-	t.Cleanup(func() {
-		if err := b.Close(context.Background()); err != nil {
-			t.Errorf("close backend: %v", err)
-		}
-	})
-
-	tests.BackendSuite(t, b)
+func TestBackendDirectory(t *testing.T) {
+	tests.BackendSuite(t, openBackend[string](t, t.TempDir(), nil))
 }
 
-func TestBackend_mem_vfs_openai_chat_messages(t *testing.T) {
-	codec := &storage.JSONCodec[string, openai.ChatCompletionMessage]{}
+func TestBackendMemory(t *testing.T) {
+	tests.BackendSuite(t, openBackend[string](t, "", &pebble.Options{FS: vfs.NewMem()}))
+}
 
-	opts := &pebble.Options{
-		FS: vfs.NewMem(),
-	}
-
-	b, err := backendPebble.NewBackend("", opts, codec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b == nil {
-		t.Fatal("nil b")
-	}
-	// t.Context is canceled before cleanup; Close currently ignores its context.
-	t.Cleanup(func() {
-		if err := b.Close(context.Background()); err != nil {
-			t.Errorf("close backend: %v", err)
-		}
-	})
-
+func TestBackendMessages(t *testing.T) {
+	b := openBackend[openai.ChatCompletionMessage](t, "", &pebble.Options{FS: vfs.NewMem()})
 	tests.MessageBackendSuite(t, b)
 }
