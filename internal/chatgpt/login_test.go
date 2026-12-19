@@ -2,9 +2,7 @@ package chatgpt
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
-	"encoding/json"
+
 	"fmt"
 	"io"
 	"net/http"
@@ -16,7 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-jose/go-jose/v4"
+	"github.com/picatz/jose/pkg/header"
+	"github.com/picatz/jose/pkg/josetest"
+	"github.com/picatz/jose/pkg/jwa"
+	"github.com/picatz/jose/pkg/jwt"
 	"golang.org/x/oauth2"
 )
 
@@ -31,15 +32,8 @@ func TestLogin(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "auth")
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	keys, _ := json.Marshal(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: key.Public()}}})
+	key := josetest.Key(t, jwa.RS256)
+	keys := josetest.JWKS(t, key.Public())
 	var q url.Values
 	var host string
 	subject := "test-user"
@@ -47,7 +41,7 @@ func TestLogin(t *testing.T) {
 	client.Transport = transport(func(r *http.Request) (*http.Response, error) {
 		switch r.URL.String() {
 		case issuer + "/.well-known/jwks.json":
-			return response(string(keys)), nil
+			return http.Get(keys.URL)
 		case issuer + "/api/accounts/oauth/revoke":
 			if r.FormValue("token") != "rotate" || r.FormValue("client_id") != "issued" {
 				t.Error("bad revocation")
@@ -57,15 +51,11 @@ func TestLogin(t *testing.T) {
 			if r.FormValue("code") != "example" || r.FormValue("client_id") != "issued" || r.FormValue("redirect_uri") != q.Get("redirect_uri") || r.FormValue("resource") != resource || oauth2.S256ChallengeFromVerifier(r.FormValue("code_verifier")) != q.Get("code_challenge") {
 				t.Error("bad code exchange")
 			}
-			payload, _ := json.Marshal(map[string]any{"iss": issuer, "aud": "issued", "nonce": q.Get("nonce"), "exp": time.Now().Add(time.Hour).Unix(), "sub": subject})
-			signed, err := signer.Sign(payload)
+			signed, err := jwt.New(header.Parameters{header.Algorithm: jwa.RS256, header.KeyID: josetest.KeyID(t, key.Public())}, jwt.ClaimsSet{jwt.Issuer: issuer, jwt.Audience: "issued", "nonce": q.Get("nonce"), jwt.ExpirationTime: time.Now().Add(time.Hour), jwt.Subject: subject}, key)
 			if err != nil {
 				return nil, err
 			}
-			raw, err := signed.CompactSerialize()
-			if err != nil {
-				return nil, err
-			}
+			raw := signed.String()
 			return response(fmt.Sprintf(`{"id_token":%q,"scope":"chatgpt.tokens.use.direct resource.invoke","token_type":"Bearer","expires_in":3600,"access_token":"private","refresh_token":"rotate"}`, raw)), nil
 		}
 		return nil, fmt.Errorf("unexpected request")
