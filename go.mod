@@ -15,7 +15,6 @@ require (
 	github.com/openai/openai-go/v3 v3.111.0
 	github.com/picatz/jose v0.0.0-20261020142403-ef66965395a4
 	github.com/picatz/websocket v0.0.0-20261017213033-5569ea215eaf
-	github.com/segmentio/ksuid v1.0.4
 	github.com/shoenig/test v1.12.1
 	github.com/spf13/cobra v1.9.1
 	golang.org/x/oauth2 v0.36.0

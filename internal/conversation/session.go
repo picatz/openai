@@ -6,8 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"time"
-
-	"github.com/segmentio/ksuid"
+	"uuid"
 )
 
 type API string
@@ -43,7 +42,7 @@ type Session struct {
 
 func New(api API, endpoint, model string) Session {
 	now := time.Now().UTC()
-	return Session{Version: 1, ID: ksuid.New().String(), API: api, Endpoint: endpoint, Model: model, Created: now, Updated: now}
+	return Session{Version: 1, ID: uuid.NewV7().String(), API: api, Endpoint: endpoint, Model: model, Created: now, Updated: now}
 }
 func (s Session) Clone() Session {
 	s.Messages = append([]Message(nil), s.Messages...)
