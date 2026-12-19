@@ -79,6 +79,29 @@ openai image 'A lighthouse in fog' --output json | jq -er '.data[0].b64_json' | 
 
 Use `--model`, `--quality`, `--size`, and `--n` to override generation settings. Describe the style in the prompt for GPT Image. The `--style` flag is for legacy providers. Explicit `--model dall-e-3` keeps the old HD, vivid, 1792×1024 defaults on servers that still support it.
 
+## Dots
+
+A Dot is a named conversation with saved instructions, model and history. Create it once, then continue from a terminal, a script or a pipe.
+
+```sh
+openai dots create editor --instructions 'Edit for clarity. Preserve technical terms.'
+printf 'Our system has the ability to retry.' | openai dots chat editor
+openai dots chat editor 'Make it shorter' --stream
+openai dots chat editor
+openai dots list --output json
+```
+
+The default protocol is Responses. For a Chat Completions endpoint, use `--api chat`. For example, in a shell configured for a local server that needs no API key, run
+
+```sh
+unset OPENAI_API_KEY OPENAI_ORG_ID OPENAI_PROJECT_ID OPENAI_CUSTOM_HEADERS
+export OPENAI_BASE_URL=http://localhost:11434/v1/
+openai dots create local --api chat --model your-model
+openai dots chat local 'What can you help me with?'
+```
+
+Creation and listing are local. Chat uses the saved model and requires the original endpoint via `--base-url` or the environment. Only configure credentials appropriate for that endpoint. Dots use the same streaming APIs as interactive chat. Each successful turn updates `dots/<name>.json` inside the history directory. Protect these files like private transcripts. Names start with a lowercase letter and allow lowercase letters, digits, hyphens and underscores up to 63 characters. No process stays running after you quit.
+
 ## Interactive chat and local sessions
 
 The responsive Bubble Tea v2 UI has a multiline composer, scrollback, request status, response IDs, token usage, and a local session picker.

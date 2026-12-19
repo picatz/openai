@@ -281,3 +281,20 @@ func TestCanceledProgramDiscardsQueuedCompletion(t *testing.T) {
 		t.Fatal("completion survived process cancellation")
 	}
 }
+
+func TestPinnedConversation(t *testing.T) {
+	m := testModel()
+	m.cfg.Pinned = true
+	m.cfg.Store = &conversation.Store{Dir: t.TempDir()}
+	m.session.ID = "editor"
+	m.refresh(true)
+	for _, key := range []rune{'n', 'o'} {
+		m, _ = update(m, ctrl(key))
+		if m.session.ID != "editor" || m.choosing {
+			t.Fatal("left the named conversation")
+		}
+	}
+	if !strings.Contains(m.View().Content, "editor") {
+		t.Fatal("missing name")
+	}
+}
