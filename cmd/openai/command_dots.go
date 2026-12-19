@@ -1,5 +1,3 @@
-//go:build !wasm
-
 package main
 
 import (
@@ -7,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -27,21 +24,25 @@ func describeDot(s conversation.Session) dotSummary {
 	return dotSummary{s.ID, s.API, s.Model, s.Endpoint}
 }
 
-func newDotsCommand(app *application) *cobra.Command {
+type dotStore interface {
+	Load(string) (conversation.Session, error)
+	Save(*conversation.Session) error
+	List() ([]conversation.Session, error)
+}
+
+func newDotsCommand(app *application, open func() (dotStore, error), interactive func(*cobra.Command, conversation.Session) error, extra ...*cobra.Command) *cobra.Command {
 	dots := &cobra.Command{Use: "dots", Short: "Keep named conversations with their own instructions and history"}
 	var api, instructions, from string
-	var store *conversation.Store
+	var store dotStore
 	prepare := func(cmd *cobra.Command, _ []string) error {
-		if app.historyDir == "" {
-			return errors.New("cannot find a history directory; use --history-dir")
-		}
 		for _, name := range []string{"session", "legacy", "temporary"} {
 			if cmd.Flags().Changed(name) {
 				return fmt.Errorf("--%s is not supported by dots", name)
 			}
 		}
-		store = conversation.NamedStore(filepath.Join(app.historyDir, "dots"))
-		return nil
+		var err error
+		store, err = open()
+		return err
 	}
 	create := &cobra.Command{
 		Use: "create <name>", Short: "Create a Dot locally without contacting the endpoint", Args: cobra.ExactArgs(1), PreRunE: prepare,
@@ -127,14 +128,14 @@ func newDotsCommand(app *application) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, _, tty := terminalFiles(cmd); tty && len(args) == 1 && app.output == "text" {
-				return app.openTerminalSession(cmd, s, store, true)
+			if interactive != nil && len(args) == 1 && app.output == "text" {
+				return interactive(cmd, s)
 			}
 			prompt, err := readPrompt(cmd.Context(), cmd.InOrStdin(), args[1:])
 			if err != nil {
 				return err
 			}
-			return app.sendSessionPrompt(cmd, s, store, prompt)
+			return app.sendSessionPrompt(cmd, s, store.Save, prompt)
 		},
 	}
 	var reveal bool
@@ -171,14 +172,14 @@ func newDotsCommand(app *application) *cobra.Command {
 		}}
 	inspect.Flags().BoolVar(&reveal, "instructions", false, "Include the saved system instructions")
 	dots.AddCommand(create, list, chat, inspect)
-	for _, c := range app.runCommands() {
+	for _, c := range extra {
 		c.PreRunE = prepare
 		dots.AddCommand(c)
 	}
 	return dots
 }
 
-func (app *application) loadDot(cmd *cobra.Command, store *conversation.Store, name string) (conversation.Session, error) {
+func (app *application) loadDot(cmd *cobra.Command, store dotStore, name string) (conversation.Session, error) {
 	s, err := store.Load(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return conversation.Session{}, fmt.Errorf("unknown Dot %q; create it with openai dots create", name)

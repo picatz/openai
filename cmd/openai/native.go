@@ -3,7 +3,9 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"path/filepath"
 
 	"github.com/openai/openai-go/v3/option"
 	"github.com/picatz/openai/internal/conversation"
@@ -27,7 +29,7 @@ func (app *application) addCommands(root *cobra.Command) {
 	root.PersistentFlags().StringVar(&app.historyDir, "history-dir", defaultHistoryDir(), "Local session history directory")
 	root.PersistentFlags().StringVar(&app.sessionID, "session", "", "Continue a local session ID, or use new to create one")
 	root.AddCommand(newOrgCommand(app, nil), newDoctorCommand(app), newAuthCommand(), withPlanFlag(newDaemonCommand(app)))
-	root.AddCommand(withPlanFlag(newDotsCommand(app)))
+	root.AddCommand(withPlanFlag(app.nativeDots()))
 	root.AddCommand(withPlanFlag(newResponsesCommand(app)), newChatCommand(app), newImageCommand(app), newAssistantCommand(), withPlanFlag(newSessionsCommand(app)), newDecisionsCommand(app), newAudioCommand(app), newLiveCommand(app), newCodexCommand())
 }
 
@@ -52,4 +54,26 @@ func (app *application) runCreate(cmd *cobra.Command, args []string) error {
 		return app.runSessionPrompt(cmd, args, conversation.Responses)
 	}
 	return app.createResponse(cmd, args)
+}
+
+func (app *application) nativeDots() *cobra.Command {
+	var store *conversation.Store
+	open := func() (dotStore, error) {
+		if app.historyDir == "" {
+			return nil, errors.New("cannot find a history directory; use --history-dir")
+		}
+		store = conversation.NamedStore(filepath.Join(app.historyDir, "dots"))
+		return store, nil
+	}
+	interactive := func(cmd *cobra.Command, s conversation.Session) error {
+		if _, _, tty := terminalFiles(cmd); tty {
+			return app.openTerminalSession(cmd, s, store, true)
+		}
+		prompt, err := readPrompt(cmd.Context(), cmd.InOrStdin(), nil)
+		if err != nil {
+			return err
+		}
+		return app.sendSessionPrompt(cmd, s, store.Save, prompt)
+	}
+	return newDotsCommand(app, open, interactive, app.runCommands()...)
 }
