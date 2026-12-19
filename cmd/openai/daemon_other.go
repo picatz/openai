@@ -1,4 +1,4 @@
-//go:build !unix && !windows
+//go:build !wasm && !unix && !windows
 
 package main
 
