@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dots • Browser storage check</title>
+<style>
+body { max-width: 42rem; margin: 10vh auto; padding: 1.5rem; color: #172d31; background: #f6f8f6; font: 1rem/1.6 system-ui }
+h1 { letter-spacing: -.045em; line-height: 1.1 }
+code,li { font: .94rem/1.7 monospace }
+button { padding: .7rem 1.2rem; color: white; background: #145f50; border: 0; border-radius: .5rem; font: inherit; cursor: pointer }
+button:disabled { opacity: .65 }
+li { padding: .65rem 0; border-bottom: 1px solid #d3dfdd }
+ol { padding-left: 1.7rem }
+</style>
+<main>
+<code>openai / WebAssembly</code>
+<h1>Browser storage check</h1>
+<p>Run the CLI in separate web workers with simulated replies. This saves a new test Dot in this site's IndexedDB. No API key or external service is used.</p>
+<button id="start">Run checks</button>
+<ol id="log" aria-live="polite"></ol>
+</main>
+<script type="module">
+const start = document.querySelector('#start');
+const log = document.querySelector('#log');
+function note(text) {
+  const item = document.createElement('li');
+  item.textContent = text;
+  log.append(item);
+}
+
+async function check() {
+  const module = await WebAssembly.compileStreaming(fetch('./openai.wasm'));
+  const name = 'demo-' + crypto.randomUUID();
+  const waiting = [];
+  function run(...args) {
+    return new Promise((resolve, reject) => {
+      const worker = new Worker('./worker.js');
+      const timer = setTimeout(() => finish(reject, Error('Worker timeout')), 30000);
+      function finish(fn, value) {
+        clearTimeout(timer);
+        worker.terminate();
+        fn(value);
+      }
+      worker.onerror = e => finish(reject, Error(e.message));
+      worker.onmessage = ({data}) => {
+        if (data.ready) {
+          // Both workers must load the same revision before either receives a reply.
+          waiting.push(worker);
+          if (waiting.length === 2) waiting.forEach(w => w.postMessage('reply'));
+          return;
+        }
+        finish(data.error ? reject : resolve, data.error ? Error(data.error) : data);
+      };
+      worker.postMessage({module, args});
+    });
+  }
+
+  const created = await run('create', name, '--api', 'chat', '--model', 'offline');
+  if (created.code || created.output.name !== name) throw Error('Create failed');
+  note('Created ' + name);
+  const list = await run('list');
+  if (!list.output.some(dot => dot.name === name)) throw Error('Missing Dot');
+  note('Read the saved Dot from a fresh worker');
+  const results = await Promise.all(['A','B'].map(prompt => run('chat', name, prompt)));
+  const saved = results.filter(r => r.code === 0 && r.output.saved);
+  const stale = results.filter(r => r.code === 1 && r.output.saved === false && r.stderr.includes('session changed'));
+  if (saved.length !== 1 || stale.length !== 1) throw Error('Concurrent write check failed');
+  note('Saved one reply and rejected the stale write');
+  const info = await run('inspect', name);
+  if (info.code || info.output.turns !== 1) throw Error('Unexpected history');
+  note('Reopened the Dot and verified one completed turn');
+}
+
+start.onclick = async () => {
+  start.disabled = true;
+  log.replaceChildren();
+  try {
+    await check();
+    note('All checks passed');
+    document.body.dataset.result = 'passed';
+  } catch (err) {
+    note(err.message);
+    document.body.dataset.result = 'failed';
+  } finally {
+    start.disabled = false;
+    if (location.search === "?test") await fetch("/result/" + document.body.dataset.result, {method: "POST"});
+  }
+};
+if (location.search === '?test') start.click();
+</script>
+</html>
