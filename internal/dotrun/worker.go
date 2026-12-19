@@ -132,7 +132,7 @@ func (w *Worker) Next(ctx context.Context, exitIfIdle bool) (run Run, prompts []
 				continue
 			}
 			var steps []string
-			if read(filepath.Join(q.dir, id+".input"), &steps, 8<<20) != nil || len(steps) != r.Steps || validate(r.Job, steps) != nil {
+			if read(filepath.Join(q.dir, id+".input"), &steps, 8<<20) != nil || len(steps) != r.Steps || r.Job.Validate(steps) != nil {
 				if err := q.finish(r, taskrun.Failed, "invalid run input"); err != nil {
 					return err
 				}

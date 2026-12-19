@@ -5,6 +5,7 @@ package main
 import (
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,5 +72,17 @@ func TestDetachedDaemon(t *testing.T) {
 	}
 	if out, err := call("status"); err != nil || out != "stopped" {
 		t.Fatal(out, err)
+	}
+}
+
+func TestWorkerEnvironment(t *testing.T) {
+	env := []string{"HOME=/home/demo", "OPENAI_ADMIN_KEY=private", "openai_admin_key=private", "OPENAI_WEBHOOK_SECRET=private", "OPENAI_API_URL=unused", "OPENAI_BASE_URL=unused", "OPENAI_API_KEY=inference", "OPENAI_PROJECT_ID=team"}
+	app := application{}
+	if got := app.workerEnv(env); !slices.Equal(got, []string{"HOME=/home/demo", "OPENAI_API_KEY=inference", "OPENAI_PROJECT_ID=team", "OPENAI_BASE_URL=https://api.openai.com/v1/"}) {
+		t.Fatal(got)
+	}
+	app.plan = true
+	if got := app.workerEnv(env); !slices.Equal(got, []string{"HOME=/home/demo", "OPENAI_BASE_URL=https://api.openai.com/v1/"}) {
+		t.Fatal(got)
 	}
 }

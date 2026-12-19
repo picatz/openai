@@ -21,7 +21,8 @@ import (
 
 func (app *application) runCommands() []*cobra.Command {
 	var follow []string
-	var queueOnly bool
+	var queueOnly, dryRun bool
+	var revision int
 	submit := &cobra.Command{Use: "run <name> [prompt]", Short: "Queue a background conversation and print its run ID", Args: cobra.MinimumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		if app.stream {
 			return errors.New("background runs cannot stream to the terminal")
@@ -30,6 +31,9 @@ func (app *application) runCommands() []*cobra.Command {
 		if err != nil {
 			return err
 		}
+		if cmd.Flags().Changed("if-revision") && (revision < 1 || revision != s.Revision) {
+			return errors.New("Dot revision does not match; preview the run again")
+		}
 		if _, _, tty := terminalFiles(cmd); tty && len(args) == 1 {
 			return errors.New("provide a prompt or pipe it on stdin")
 		}
@@ -37,12 +41,19 @@ func (app *application) runCommands() []*cobra.Command {
 		if err != nil {
 			return err
 		}
+		job := dotrun.Job{Dot: s.ID, Model: s.Model, API: s.API, Timeout: app.timeout, WebSearch: app.webSearch, Revision: revision}
+		prompts := append([]string{prompt}, follow...)
+		if dryRun {
+			if err := job.Validate(prompts); err != nil {
+				return err
+			}
+			return app.previewRun(cmd, job, s.Revision, len(s.Messages), len(prompts), queueOnly)
+		}
 		q, err := app.runQueue()
 		if err != nil {
 			return err
 		}
-		job := dotrun.Job{Dot: s.ID, Model: s.Model, API: s.API, Timeout: app.timeout, WebSearch: app.webSearch}
-		r, err := q.Enqueue(cmd.Context(), job, append([]string{prompt}, follow...))
+		r, err := q.Enqueue(cmd.Context(), job, prompts)
 		if err != nil {
 			return err
 		}
@@ -59,6 +70,8 @@ func (app *application) runCommands() []*cobra.Command {
 		}
 		return errors.Join(err, launchErr)
 	}}
+	submit.Flags().BoolVar(&dryRun, "dry-run", false, "Preview destination, history and tools without sending or queuing work")
+	submit.Flags().IntVar(&revision, "if-revision", 0, "Require the reviewed starting revision before dispatch")
 	submit.Flags().StringArrayVar(&follow, "then", nil, "Follow-up prompt after a successful turn (repeat up to 7 times)")
 	submit.Flags().BoolVar(&queueOnly, "queue-only", false, "Skip worker startup (an active daemon still processes this run)")
 	var limit int
@@ -205,4 +218,34 @@ func waitRun(ctx context.Context, q *dotrun.Queue, r dotrun.Run) (dotrun.Run, er
 		}
 	}
 	return r, nil
+}
+
+func (app *application) previewRun(cmd *cobra.Command, job dotrun.Job, revision, messages, steps int, queueOnly bool) error {
+	tools := []string{}
+	if job.WebSearch {
+		tools = append(tools, "web_search")
+	}
+	preview := struct {
+		dotrun.Job
+		Endpoint      string   `json:"endpoint"`
+		RevisionNow   int      `json:"revision"`
+		SavedMessages int      `json:"saved_messages"`
+		Steps         int      `json:"steps"`
+		QueueOnly     bool     `json:"queue_only"`
+		ProviderTools []string `json:"provider_tools"`
+		LocalTools    []string `json:"local_tools"`
+	}{job, app.endpoint(), revision, messages, steps, queueOnly, tools, []string{}}
+	if app.output == "json" {
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(preview)
+	}
+	search := "none"
+	if job.WebSearch {
+		search = "web search"
+	}
+	mode := "start worker if needed"
+	if queueOnly {
+		mode = "enqueue only (an active worker can dispatch)"
+	}
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Preview only — %s (revision %d)\nEndpoint  %s\nAPI       %s / %s\nInput     Dot history (%d saved messages) and %d prompt(s)\nTools     provider: %s, local: none\nTimeout   %s for the run\nDispatch  %s\n", job.Dot, revision, tableCell(preview.Endpoint), job.API, tableCell(job.Model), messages, steps, search, job.Timeout, mode)
+	return err
 }

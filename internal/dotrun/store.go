@@ -26,6 +26,7 @@ import (
 )
 
 type Job struct {
+	Revision  int              `json:"if_revision,omitempty"` // Zero permits the latest saved conversation.
 	Dot       string           `json:"dot"`
 	Model     string           `json:"model"`
 	API       conversation.API `json:"api"`
@@ -162,7 +163,7 @@ func (q *Queue) save(r Run) error {
 // Payloads live outside the index. Listing and polling never read prompts or replies.
 func (q *Queue) Enqueue(ctx context.Context, j Job, prompts []string) (Run, error) {
 	var r Run
-	if err := validate(j, prompts); err != nil {
+	if err := j.Validate(prompts); err != nil {
 		return r, err
 	}
 	err := q.locked(ctx, func() error {
@@ -182,7 +183,14 @@ func (q *Queue) Enqueue(ctx context.Context, j Job, prompts []string) (Run, erro
 	return r, err
 }
 
-func validate(j Job, prompts []string) error {
+// Validate applies the same input limits during preview, submission and dispatch.
+func (j Job) Validate(prompts []string) error {
+	if j.Revision < 0 {
+		return errors.New("invalid Dot revision")
+	}
+	if j.WebSearch && j.API != conversation.Responses {
+		return errors.New("web search requires the Responses API")
+	}
 	if j.Dot == "" || j.Model == "" || len(j.Model) > 1024 || len(j.Dot) > 63 || j.API != conversation.Chat && j.API != conversation.Responses {
 		return errors.New("invalid Dot configuration")
 	}

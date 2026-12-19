@@ -8,10 +8,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/picatz/openai/internal/conversation"
 	"github.com/picatz/openai/internal/dotrun"
 )
 
@@ -54,7 +57,7 @@ func TestBackgroundRun(t *testing.T) {
 	}
 	call("dots", "create", "editor")
 	defer call("daemon", "stop")
-	id := call("dots", "run", "editor", "--then", "edit, please")
+	id := call("dots", "run", "editor", "--then", "edit, please", "--if-revision", "1")
 	select {
 	case first := <-requests:
 		if !strings.Contains(first, "private prompt") {
@@ -110,6 +113,48 @@ func TestQueuedRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	if out, err := call("show"); err != nil || !strings.Contains(out, "cancelled") {
+		t.Fatal(out, err)
+	}
+}
+
+func TestPreviewAndRevisionGuard(t *testing.T) {
+	dir := t.TempDir()
+	call := func(args ...string) (string, error) {
+		out, _, err := executeTest(t, append(args, "--history-dir", dir), "", func(r *http.Request) (*http.Response, error) { t.Fatal("unexpected request"); return nil, nil })
+		return strings.TrimSpace(out), err
+	}
+	if _, err := call("dots", "create", "editor", "--instructions", "sensitive instructions"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := call("dots", "run", "editor", "private prompt", "--then", "revise", "--web-search", "--dry-run", "-o", "json")
+	if err != nil || strings.Contains(out, "private") || strings.Contains(out, "sensitive") || !strings.Contains(out, `"revision":1`) || !strings.Contains(out, `"steps":2`) || !strings.Contains(out, `"provider_tools":["web_search"]`) || !strings.Contains(out, `"local_tools":[]`) {
+		t.Fatal(out, err)
+	}
+	if _, err := call("dots", "run", "editor", "draft", "--dry-run", "--timeout", "0"); err == nil {
+		t.Fatal("unbounded preview succeeded")
+	}
+	if _, err := call("dots", "run", "editor", "draft", "--if-revision", "2"); err == nil {
+		t.Fatal("stale submission succeeded")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "dot-runs")); !os.IsNotExist(err) {
+		t.Fatal("preview created a queue", err)
+	}
+	id, err := call("dots", "run", "editor", "draft", "--if-revision", "1", "--queue-only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := conversation.NamedStore(filepath.Join(dir, "dots"))
+	s, err := store.Load("editor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(&s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call("daemon", "serve", "--drain"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := call("dots", "show", id); err != nil || !strings.Contains(out, "changed since review") {
 		t.Fatal(out, err)
 	}
 }
