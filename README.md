@@ -21,6 +21,18 @@ go build -o ./picatz-openai ./cmd/openai
 
 For API commands, set `OPENAI_API_KEY` in your environment. Obtain a key from the [OpenAI platform](https://platform.openai.com/). Requests use your account and may incur API charges. Never commit keys or paste them into bug reports. `openai codex` uses the separately installed Codex CLI's authentication.
 
+### WebAssembly
+
+From a checkout, build the stateless CLI for a JavaScript host with Go’s matching `wasm_exec.js` runtime.
+
+```sh
+GOOS=js GOARCH=wasm go build -o openai.wasm ./cmd/openai
+```
+
+Use `responses`, `chat` or `decisions` with a prompt argument or stdin. The host supplies arguments, environment and I/O. Browser requests use Fetch and require an endpoint that permits the origin. Keep long-lived API keys on a server and use a trusted, authenticated proxy with `--base-url`. Never embed a secret in browser code.
+
+CI runs the command tests in Node with simulated HTTP responses. It also checks compilation for `GOOS=wasip1 GOARCH=wasm`. Standard WASI Preview 1 lacks outbound HTTP. Use native builds for local sessions, Dots, background work, Live, ChatGPT sign-in and Codex.
+
 ## ChatGPT sign-in
 
 Run `openai auth login` and open the short-lived link in a browser on the same computer. Eligible users can grant [ChatGPT plan access](https://developers.openai.com/siwc/token-sharing-open-source/). To keep separate registrations, supply a local label such as `openai auth login work`. The default label is `default`.

@@ -5,14 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/responses"
-	"github.com/picatz/openai/internal/conversation"
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 )
 
 const maxPromptBytes = 16 << 20
@@ -20,8 +17,8 @@ const maxPromptBytes = 16 << 20
 func newResponsesCommand(app *application) *cobra.Command {
 	cmd := &cobra.Command{Use: "responses [prompt]", Args: cobra.ArbitraryArgs, Short: "Manage the OpenAI Responses API", RunE: app.runResponses}
 	cmd.AddCommand(
-		&cobra.Command{Use: "chat", Short: "Start an interactive Responses chat", Args: cobra.NoArgs, RunE: app.runResponses},
-		&cobra.Command{Use: "create [prompt]", Short: "Create a response (reads stdin when no prompt is given)", RunE: app.createResponse},
+		&cobra.Command{Use: "chat", Short: "Start a Responses chat", Args: cobra.NoArgs, RunE: app.runResponses},
+		&cobra.Command{Use: "create [prompt]", Short: "Create a response (reads stdin when no prompt is given)", RunE: app.runCreate},
 		&cobra.Command{Use: "get <response-id>", Short: "Retrieve a stored response by ID", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 			resp, err := app.client.Responses.Get(cmd.Context(), args[0], responses.ResponseGetParams{})
 			if err != nil {
@@ -41,22 +38,6 @@ func newResponsesCommand(app *application) *cobra.Command {
 		}},
 	)
 	return cmd
-}
-
-func terminalFiles(cmd *cobra.Command) (*os.File, *os.File, bool) {
-	in, inOK := cmd.InOrStdin().(*os.File)
-	out, outOK := cmd.OutOrStdout().(*os.File)
-	return in, out, inOK && outOK && term.IsTerminal(int(in.Fd())) && term.IsTerminal(int(out.Fd()))
-}
-
-func (app *application) runResponses(cmd *cobra.Command, args []string) error {
-	if in, out, interactive := terminalFiles(cmd); interactive && len(args) == 0 && app.output == "text" {
-		if app.legacy {
-			return startResponsesChat(cmd.Context(), &app.client, app.model, in, out)
-		}
-		return app.runTUI(cmd, conversation.Responses)
-	}
-	return app.createResponse(cmd, args)
 }
 
 func readPrompt(ctx context.Context, in io.Reader, args []string) (string, error) {
@@ -98,9 +79,6 @@ func readPrompt(ctx context.Context, in io.Reader, args []string) (string, error
 }
 
 func (app *application) createResponse(cmd *cobra.Command, args []string) error {
-	if app.sessionID != "" {
-		return app.runSessionPrompt(cmd, args, conversation.Responses)
-	}
 	prompt, err := readPrompt(cmd.Context(), cmd.InOrStdin(), args)
 	if err != nil {
 		return err
