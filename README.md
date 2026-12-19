@@ -56,6 +56,23 @@ go run ./examples/offline ./picatz-openai
 
 The [example](examples/offline/main.go) starts a temporary loopback API, runs diagnostics and model discovery, submits a two-turn Dot and checks the final reply. It uses synthetic credentials and isolated history, prints the commands and JSON result, then cleans up. A successful run exits with code zero. No paid API calls or installed model are required.
 
+## Personal ChatGPT Dots
+
+Use the native CLI or the [workspace Go package](workspace) for [ChatGPT Admin API](https://chatgpt.com/public/admin/api-reference) operations. Local `openai dots` conversations remain on your device. The commands below manage real personal Dots in the selected ChatGPT workspace.
+
+Set `CHATGPT_WORKSPACE_ID` to the workspace UUID or use `--workspace`. Supply a workspace-scoped `CHATGPT_ADMIN_KEY` via a secret manager. Listing and inspection require `chatgpt.enterprise.dot.read`. Administrator holds require `chatgpt.enterprise.dot.write`. These credentials are separate from Platform admin keys and ChatGPT plan login. Remove custom API endpoint overrides before using workspace commands.
+
+```sh
+openai workspace dots list --limit 20 -o json
+openai workspace dots get "$dot_id"
+openai workspace dots pause "$dot_id"
+openai workspace dots resume "$dot_id"
+```
+
+Pause and resume preview locally. Add `--apply` to submit a change. A pause prevents the owner from resuming the Dot. Releasing a hold may leave it paused by its owner. Check the returned status. If a request times out, check the Dot before retrying. The Admin API audits requests.
+
+Keep full Dot IDs intact. Even an empty page can have `has_more: true`. Continue with `--page` set to `next` and the same limit. The catalog is eventually consistent. Use `get` to check a specific Dot. A null status means unavailable.
+
 ## API organization inventory
 
 Provide `OPENAI_ADMIN_KEY` through a secret manager for these native, read-only commands. They require the standard API endpoint, refuse redirects and use separate credentials from inference and ChatGPT sign-in. These commands cover API organizations. They do not administer ChatGPT Enterprise workspaces.

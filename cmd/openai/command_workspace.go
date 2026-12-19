@@ -1,0 +1,144 @@
+//go:build !wasm
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/picatz/openai/workspace"
+	"github.com/spf13/cobra"
+)
+
+func newWorkspaceCommand(app *application, transport http.RoundTripper) *cobra.Command {
+	root := &cobra.Command{Use: "workspace", Short: "Work with a ChatGPT workspace", PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		if app.endpoint() != "https://api.openai.com/v1/" || cmd.Flags().Changed("base-url") {
+			return errors.New("workspace uses api.chatgpt.com only; remove custom API endpoint settings")
+		}
+		if app.timeout < 0 {
+			return errors.New("timeout must not be negative")
+		}
+		if app.output != "text" && app.output != "json" {
+			return errors.New("output must be text or json")
+		}
+		for _, name := range []string{"session", "temporary", "legacy", "stream", "web-search", "model", "history-dir"} {
+			if cmd.Flags().Changed(name) {
+				return fmt.Errorf("--%s is unsupported for workspace", name)
+			}
+		}
+		return nil
+	}}
+	dots := &cobra.Command{Use: "dots", Short: "Manage personal ChatGPT Dots as a workspace admin"}
+	root.AddCommand(dots)
+	var id, page string
+	var limit int
+	dots.PersistentFlags().StringVar(&id, "workspace", os.Getenv("CHATGPT_WORKSPACE_ID"), "ChatGPT workspace UUID (CHATGPT_WORKSPACE_ID)")
+	for _, action := range []string{"list", "get", "pause", "resume"} {
+		var apply bool
+		write := action == "pause" || action == "resume"
+		cmd := &cobra.Command{Use: action + " <dot-id>", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+			if err := workspace.ValidateWorkspace(id); err != nil {
+				return err
+			}
+			if len(args) > 0 {
+				if err := workspace.ValidateDot(args[0]); err != nil {
+					return err
+				}
+			}
+			out := cmd.OutOrStdout()
+			if write && !apply {
+				if app.output == "json" {
+					return json.NewEncoder(out).Encode(map[string]any{"preview": true, "workspace": id, "dot": args[0], "action": action})
+				}
+				_, err := fmt.Fprintf(out, "Preview: %s Dot %q in workspace %s. Add --apply to submit.\n", action, args[0], id)
+				return err
+			}
+			key := os.Getenv("CHATGPT_ADMIN_KEY")
+			if strings.TrimSpace(key) == "" {
+				return errors.New("set CHATGPT_ADMIN_KEY with the required workspace Dot scope")
+			}
+			admin, err := workspace.NewAdmin(id, key, transport)
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			if app.timeout > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, app.timeout)
+				defer cancel()
+			}
+			var rows []workspace.Dot
+			if action == "list" {
+				p, err := admin.ListDots(ctx, limit, page)
+				if err != nil {
+					return err
+				}
+				if app.output == "json" {
+					return json.NewEncoder(out).Encode(p)
+				}
+				if p.HasMore {
+					fmt.Fprintf(cmd.ErrOrStderr(), "More results available. Repeat with --page %q and the same limit.\n", *p.Next)
+				}
+				rows = p.Data
+			} else {
+				var d workspace.Dot
+				switch action {
+				case "get":
+					d, err = admin.GetDot(ctx, args[0])
+				case "pause":
+					d, err = admin.PauseDot(ctx, args[0])
+				case "resume":
+					d, err = admin.ResumeDot(ctx, args[0])
+				}
+				if err != nil {
+					return err
+				}
+				if app.output == "json" {
+					return json.NewEncoder(out).Encode(d)
+				}
+				rows = []workspace.Dot{d}
+			}
+			w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+			fmt.Fprintln(w, "ID\tSTATUS\tOWNERS\tNAME")
+			for _, d := range rows {
+				status := "unknown"
+				if d.Status != nil {
+					status = tableCell(*d.Status)
+				}
+				var owners []string
+				for _, owner := range d.Owners {
+					owners = append(owners, tableCell(owner.ID))
+				}
+				if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", tableCell(d.ID), status, strings.Join(owners, ","), tableCell(d.DisplayName)); err != nil {
+					return err
+				}
+			}
+			return w.Flush()
+		}}
+		switch action {
+		case "list":
+			cmd.Use = "list"
+			cmd.Short = "List one page of personal Dots"
+			cmd.Args = cobra.NoArgs
+			cmd.Flags().IntVar(&limit, "limit", 20, "Page size (1–25)")
+			cmd.Flags().StringVar(&page, "page", "", "Cursor from the previous page")
+		case "get":
+			cmd.Short = "Inspect a personal Dot by full or short ID"
+		case "pause":
+			cmd.Short = "Preview an administrator hold on a Dot"
+		case "resume":
+			cmd.Short = "Preview releasing an administrator hold"
+		}
+		if write {
+			cmd.Flags().BoolVar(&apply, "apply", false, "Send this change to ChatGPT")
+		}
+		dots.AddCommand(cmd)
+	}
+	return root
+}

@@ -13,7 +13,7 @@ func (app *application) addCommands(root *cobra.Command) {
 		Use: "chat [prompt]", Short: "Create a Chat Completion", Args: cobra.ArbitraryArgs, RunE: app.createChat,
 	})
 	// Never turn a native command and its arguments into a prompt.
-	nativeOnly := []string{"audio", "auth", "assistant", "codex", "daemon", "doctor", "image", "live", "org", "sessions"}
+	nativeOnly := []string{"audio", "auth", "assistant", "codex", "daemon", "doctor", "image", "live", "org", "sessions", "workspace"}
 	if browserDots != nil {
 		root.AddCommand(newDotsCommand(app, browserDots, nil))
 	} else {

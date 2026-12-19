@@ -7,7 +7,7 @@ import (
 )
 
 func TestNativeCommandsNeverBecomePrompts(t *testing.T) {
-	for _, name := range []string{"audio", "auth", "assistant", "codex", "daemon", "doctor", "dots", "image", "live", "org", "sessions"} {
+	for _, name := range []string{"audio", "auth", "assistant", "codex", "daemon", "doctor", "dots", "image", "live", "org", "sessions", "workspace"} {
 		out, _, err := executeTest(t, []string{name, "private"}, "", func(r *http.Request) (*http.Response, error) {
 			t.Fatal("unexpected request", r.URL)
 			return nil, nil
