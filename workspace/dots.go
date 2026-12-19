@@ -1,4 +1,4 @@
-// Package workspace manages personal ChatGPT Dots through the ChatGPT Admin API.
+// Package workspace provides clients for ChatGPT Dots and published Workspace Agents.
 // It does not use OpenAI Platform credentials or local conversation history.
 package workspace
 
@@ -136,8 +136,13 @@ func (a *Admin) request(ctx context.Context, method, suffix string, out any) err
 		return errors.New("invalid workspace request")
 	}
 	req.Header.Set("Authorization", "Bearer "+a.key)
+	return doJSON(req, a.transport, http.StatusOK, out)
+}
+
+func doJSON(req *http.Request, transport http.RoundTripper, expected int, out any) error {
+	ctx := req.Context()
 	req.Header.Set("Accept", "application/json")
-	client := http.Client{Transport: a.transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -146,7 +151,7 @@ func (a *Admin) request(ctx context.Context, method, suffix string, out any) err
 		return errors.New("ChatGPT workspace request failed")
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != expected {
 		return fmt.Errorf("ChatGPT workspace returned HTTP %d", resp.StatusCode)
 	}
 	const max = 2 << 20

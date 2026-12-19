@@ -94,7 +94,7 @@ func (app *application) workerEnv(env []string) []string {
 	for _, entry := range env {
 		key, _, _ := strings.Cut(entry, "=")
 		switch strings.ToUpper(key) {
-		case "CHATGPT_ADMIN_KEY", "CHATGPT_DOT_EMAIL", "OPENAI_ADMIN_KEY", "OPENAI_WEBHOOK_SECRET", "OPENAI_BASE_URL", "OPENAI_API_URL":
+		case "AGENT_ACCESS_TOKEN", "CHATGPT_ADMIN_KEY", "CHATGPT_DOT_EMAIL", "OPENAI_ADMIN_KEY", "OPENAI_WEBHOOK_SECRET", "OPENAI_BASE_URL", "OPENAI_API_URL":
 			continue
 		case "OPENAI_API_KEY", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID", "OPENAI_CUSTOM_HEADERS":
 			if app.plan {

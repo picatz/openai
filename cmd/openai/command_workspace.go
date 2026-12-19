@@ -35,7 +35,7 @@ func newWorkspaceCommand(app *application, transport http.RoundTripper) *cobra.C
 		return nil
 	}}
 	dots := &cobra.Command{Use: "dots", Short: "Manage personal ChatGPT Dots as a workspace admin"}
-	root.AddCommand(dots)
+	root.AddCommand(dots, newWorkspaceAgentsCommand(app, transport))
 	dots.AddCommand(newDotDraftCommand(app))
 	var id, page string
 	var limit int

@@ -83,6 +83,18 @@ openai workspace dots draft --subject "Weekly brief" "Summarize my open decision
 
 Review the draft and send it from the email address associated with your ChatGPT account. The CLI never sends mail or verifies mailbox ownership. Use stdin for private input and protect saved drafts. Use `-o json` for an unsent message object. Configure rules, channels, apps and computer access in [your Dot profile](https://learn.chatgpt.com/docs/dots/controls).
 
+## Published Workspace Agents
+
+Use the [Workspace Agents API](https://developers.openai.com/workspace-agents/trigger-runs) for an agent with a published API trigger. Supply its [access token](https://developers.openai.com/workspace-agents/authentication) in `AGENT_ACCESS_TOKEN`. A personal Dot ID cannot be used as a trigger.
+
+```console
+openai workspace agents trigger "$trigger_id" "Summarize this week's changes"
+openai workspace agents trigger "$trigger_id" --apply --idempotency-key "$event_id" -o json < request.txt
+openai workspace agents status "$trigger_id" "$run_id"
+```
+
+Preview is offline. Applying can consume credits and run the agent's configured tools. Use a unique event ID per submission and reuse it only to retry that event. Set `--conversation-key` to continue a thread. Save the returned `agent_trigger_run_id` for beta status checks. Open the conversation URL in ChatGPT to read the reply or handle a suspended run.
+
 ## API organization inventory
 
 Provide `OPENAI_ADMIN_KEY` through a secret manager for these native, read-only commands. They require the standard API endpoint, refuse redirects and use separate credentials from inference and ChatGPT sign-in. These commands cover API organizations. They do not administer ChatGPT Enterprise workspaces.
