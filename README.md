@@ -115,9 +115,13 @@ Provide `OPENAI_ADMIN_KEY` through a secret manager for these native, read-only 
 openai org projects list --include-archived --limit 50
 openai org users list -o json
 openai org users list --after user_123
+openai org users list --project "$project_id"
+openai org identity-providers list
 ```
 
-Each call fetches one page of 1–100 items. In JSON, check `has_more` and pass `last_id` as the next `--after` value. Treat output as private, especially user email addresses. Avoid exporting admin credentials into a long-lived shell or worker.
+Use `--project` to check project roles separately from organization roles. Identity providers show which workload issuers are enabled. For that list use the last returned provider ID as the next `--after` value.
+
+Each call fetches one page of 1–100 items. For users and projects, check `has_more` and pass `last_id` as the next `--after` value. Treat output as private, especially user email addresses. Avoid exporting admin credentials into a long-lived shell or worker.
 
 ## Discover API models
 
