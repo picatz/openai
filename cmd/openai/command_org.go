@@ -1,0 +1,121 @@
+//go:build !wasm
+
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v3/packages/pagination"
+	"github.com/picatz/openai/internal/httpguard"
+	"github.com/spf13/cobra"
+)
+
+// Keep organization requests independent of inference credentials, custom
+// base URLs, SDK environment headers and project selection.
+func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command {
+	var service openai.AdminOrganizationService
+	var limit int64
+	var after string
+	var archived bool
+	org := &cobra.Command{Use: "org", Short: "Inspect your OpenAI API organization (requires OPENAI_ADMIN_KEY)",
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if app.endpoint() != "https://api.openai.com/v1/" {
+				return errors.New("org requires the standard OpenAI endpoint")
+			}
+			if app.output != "text" && app.output != "json" {
+				return errors.New("output must be text or json")
+			}
+			if app.timeout < 0 {
+				return errors.New("timeout must not be negative")
+			}
+			for _, name := range []string{"session", "temporary", "legacy", "stream", "web-search", "model", "history-dir"} {
+				if cmd.Flags().Changed(name) {
+					return fmt.Errorf("--%s is not supported by org", name)
+				}
+			}
+			if limit < 1 || limit > 100 {
+				return errors.New("--limit must be between 1 and 100")
+			}
+			key := strings.TrimSpace(os.Getenv("OPENAI_ADMIN_KEY"))
+			if key == "" {
+				return errors.New("set OPENAI_ADMIN_KEY to an organization admin key")
+			}
+			client := &http.Client{Timeout: app.timeout, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+			service = openai.NewAdminOrganizationService(option.WithBaseURL("https://api.openai.com/v1/"), option.WithHTTPClient(client), option.WithAdminAPIKey(key), option.WithMaxRetries(0), httpguard.LimitJSONResponse(8<<20, 64<<10))
+			return nil
+		}}
+	for _, kind := range []string{"projects", "users"} {
+		group := &cobra.Command{Use: kind, Short: "Inspect organization " + kind}
+		list := &cobra.Command{Use: "list", Short: "List one page of " + kind, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+			if kind == "projects" {
+				params := openai.AdminOrganizationProjectListParams{Limit: openai.Int(limit), IncludeArchived: openai.Bool(archived)}
+				if after != "" {
+					params.After = openai.String(after)
+				}
+				page, err := service.Projects.List(cmd.Context(), params)
+				if err != nil {
+					return orgError(err)
+				}
+				return printOrgPage(cmd, app.output, page, [3]string{"ID", "STATUS", "NAME"}, func(p openai.Project) [3]string { return [3]string{p.ID, p.Status, p.Name} })
+			}
+			params := openai.AdminOrganizationUserListParams{Limit: openai.Int(limit)}
+			if after != "" {
+				params.After = openai.String(after)
+			}
+			page, err := service.Users.List(cmd.Context(), params)
+			if err != nil {
+				return orgError(err)
+			}
+			return printOrgPage(cmd, app.output, page, [3]string{"ID", "ROLE", "EMAIL"}, func(u openai.OrganizationUser) [3]string { return [3]string{u.ID, u.Role, u.Email} })
+		}}
+		list.Flags().Int64Var(&limit, "limit", 20, "Page size (1–100)")
+		list.Flags().StringVar(&after, "after", "", "Resume after this object ID")
+		if kind == "projects" {
+			list.Flags().BoolVar(&archived, "include-archived", false, "Include archived projects")
+		}
+		group.AddCommand(list)
+		org.AddCommand(group)
+	}
+	return org
+}
+
+func orgError(err error) error {
+	var api *openai.Error
+	if errors.As(err, &api) {
+		return fmt.Errorf("organization request failed (HTTP %d). Check the admin key and permissions", api.StatusCode)
+	}
+	return errors.New("organization request failed. Check connectivity and timeout")
+}
+
+func printOrgPage[T any](cmd *cobra.Command, format string, page *pagination.ConversationCursorPage[T], headers [3]string, row func(T) [3]string) error {
+	if page == nil || !page.JSON.Data.Valid() {
+		return errors.New("invalid organization list response")
+	}
+	if format == "json" {
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(json.RawMessage(page.RawJSON()))
+	}
+	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, strings.Join(headers[:], "\t"))
+	for _, item := range page.Data {
+		cells := row(item)
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\n", tableCell(cells[0]), tableCell(cells[1]), tableCell(cells[2])); err != nil {
+			return err
+		}
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if page.HasMore {
+		_, err := fmt.Fprintf(cmd.ErrOrStderr(), "More results available. Repeat with --after %q\n", page.LastID)
+		return err
+	}
+	return nil
+}
