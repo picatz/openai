@@ -396,3 +396,9 @@ is read. `--no-color` (or nonempty `NO_COLOR`) and `--reduced-motion` are availa
 See [the runtime contract](internal/codexsession/README.md) and
 [workspace controls](docs/codex-tui-runtime.md) for boundaries and synthetic-only
 verification. The existing `openai codex exec` command is unchanged.
+
+## Read-only computer use in Go
+
+The [computer example](computer/observe_test.go) connects a Responses computer call to an in-memory display. Run it offline with `go test ./computer -run ExampleObservation -v`.
+
+Give `computer.NewObservation` a trusted approval callback and an isolated, redacted display source. One approval attempt consumes the grant. The adapter rejects pending safety checks, input actions and multi-action batches. It returns a screenshot input item for your application to review before sending. Keep the image out of logs. The callbacks run inside your process with its privileges. No desktop, plugin or worker gets connected automatically.
