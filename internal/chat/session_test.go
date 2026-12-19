@@ -2,19 +2,19 @@ package chat_test
 
 import (
 	"bytes"
-	"github.com/openai/openai-go/v3/option"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cockroachdb/pebble"
 	"github.com/cockroachdb/pebble/vfs"
 	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
 	"github.com/picatz/openai/internal/chat"
 	"github.com/picatz/openai/internal/chat/storage"
 	pebbleStorage "github.com/picatz/openai/internal/chat/storage/pebble"
-	"github.com/shoenig/test/must"
 )
 
 func TestChatSession(t *testing.T) {
@@ -27,8 +27,12 @@ func TestChatSession(t *testing.T) {
 	typeInTerminal := func(s string) {
 		for line := range strings.Lines(s) {
 			n, err := input.WriteString(line + "\r\n")
-			must.NoError(t, err)
-			must.Eq(t, len(line)+2, n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n != len(line)+2 {
+				t.Fatalf("wrote %d bytes, want %d", n, len(line)+2)
+			}
 		}
 	}
 
@@ -39,22 +43,36 @@ func TestChatSession(t *testing.T) {
 	codec := &storage.JSONCodec[string, chat.ReqRespPair]{}
 
 	memBackend, err := pebbleStorage.NewBackend("", pebbleOptions, codec)
-	must.NoError(t, err)
-	must.NotNil(t, memBackend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if memBackend == nil {
+		t.Fatal("nil memBackend")
+	}
 	t.Cleanup(func() {
-		must.NoError(t, memBackend.Close(t.Context()))
+		if err := memBackend.Close(t.Context()); err != nil {
+			t.Error(err)
+		}
 	})
 
 	chatSession, restore, err := chat.NewSession(t.Context(), &client, openai.ChatModelGPT4o, input, output, memBackend)
-	must.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(restore)
-	must.NotNil(t, chatSession)
+	if chatSession == nil {
+		t.Fatal("nil chatSession")
+	}
 
 	typeInTerminal("hello")
 
 	done, err := chatSession.RunOnce(t.Context())
-	must.NoError(t, err)
-	must.False(t, done)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done {
+		t.Fatal("session ended after one prompt")
+	}
 
 	t.Log(output.String())
 }
@@ -66,7 +84,9 @@ func TestChunkString(t *testing.T) {
 	)
 
 	chunks, err := chat.ChunkString(input, chunkSize)
-	must.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	expectedChunks := []string{
 		"This is a test string",
@@ -74,7 +94,9 @@ func TestChunkString(t *testing.T) {
 		"the chunk size.",
 	}
 
-	must.Eq(t, expectedChunks, chunks)
+	if !slices.Equal(chunks, expectedChunks) {
+		t.Fatalf("chunks = %q, want %q", chunks, expectedChunks)
+	}
 }
 
 type fakeChatTransport struct{ t *testing.T }

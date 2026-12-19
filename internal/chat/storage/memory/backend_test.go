@@ -10,5 +10,5 @@ import (
 
 func TestBackend(t *testing.T) {
 	tests.BackendSuite(t, memory.NewBackend[string, string]())
-	tests.BackendSuite_openai_chat_messages(t, memory.NewBackend[string, openai.ChatCompletionMessage]())
+	tests.MessageBackendSuite(t, memory.NewBackend[string, openai.ChatCompletionMessage]())
 }

@@ -15,7 +15,6 @@ require (
 	github.com/openai/openai-go/v3 v3.111.0
 	github.com/picatz/jose v0.0.0-20261020142403-ef66965395a4
 	github.com/picatz/websocket v0.0.0-20261017213033-5569ea215eaf
-	github.com/shoenig/test v1.12.1
 	github.com/spf13/cobra v1.9.1
 	golang.org/x/oauth2 v0.36.0
 	golang.org/x/sys v0.49.0
@@ -49,7 +48,6 @@ require (
 	github.com/getsentry/sentry-go v0.34.0 // indirect
 	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
-	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
