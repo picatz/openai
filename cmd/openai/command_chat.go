@@ -1,12 +1,10 @@
 package main
 
 import (
-	"context"
 	"fmt"
-	"os"
 
-	"github.com/cockroachdb/pebble"
-	"github.com/cockroachdb/pebble/vfs"
+	"github.com/cockroachdb/pebble/v2"
+	"github.com/cockroachdb/pebble/v2/vfs"
 	"github.com/picatz/openai/internal/chat"
 	"github.com/picatz/openai/internal/chat/storage"
 	pebbleStorage "github.com/picatz/openai/internal/chat/storage/pebble"
@@ -14,18 +12,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-type stderrLoggerAndTracer struct{}
+// Keep Pebble's recovery messages out of the chat UI while retaining errors.
+type cacheLogger struct{ pebble.Logger }
 
-func (l *stderrLoggerAndTracer) Infof(format string, args ...interface{}) {}
-func (l *stderrLoggerAndTracer) Fatalf(format string, args ...interface{}) {
-	fmt.Fprintf(os.Stderr, format, args...)
-	os.Exit(1)
-}
-
-func (l *stderrLoggerAndTracer) Eventf(ctx context.Context, format string, args ...interface{}) {}
-func (l *stderrLoggerAndTracer) IsTracingEnabled(ctx context.Context) bool {
-	return false
-}
+func (cacheLogger) Infof(string, ...any) {}
 
 func newChatCommand(app *application) *cobra.Command {
 	chatCommand := &cobra.Command{
@@ -49,7 +39,8 @@ func newChatCommand(app *application) *cobra.Command {
 			codec := &storage.JSONCodec[string, chat.ReqRespPair]{}
 
 			var opts = &pebble.Options{
-				LoggerAndTracer:    &stderrLoggerAndTracer{},
+				Logger: cacheLogger{pebble.DefaultLogger},
+				// Keep the on-disk format used by the v1 CLI.
 				FormatMajorVersion: pebble.FormatVirtualSSTables,
 			}
 
