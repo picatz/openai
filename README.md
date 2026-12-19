@@ -27,6 +27,18 @@ Run `openai auth login` and open the short-lived link in a browser on the same c
 
 `openai auth status -o json` reports local account state and API key presence without contacting a server. It cannot verify current eligibility. `openai auth logout [name]` attempts remote revocation and removes the local tokens, retaining the registration for later sign-in. This leaves standalone Codex and API keys alone.
 
+Use `openai auth models [name]` to find a model slug, then select that account explicitly. Replace `MODEL` with a slug from the list.
+
+```sh
+openai auth login
+openai auth models
+openai responses create --chatgpt default --model MODEL 'Explain Go contexts'
+openai dots create editor --chatgpt default --model MODEL --instructions 'Edit for clarity.'
+openai dots chat editor --chatgpt default
+```
+
+`--chatgpt NAME` uses [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference/) for streaming Responses with server storage disabled. It never falls back to an API key. Each registration has separate local history. Include the flag when listing or resuming its Dots and sessions. Omit it to keep using the usual API credentials. Custom endpoints, legacy mode, Chat Completions, Live, Decisions, image and audio commands are outside this flow. Codex keeps its own sign-in.
+
 Credentials are stored unencrypted in `picatz-openai/chatgpt/accounts.json` under the OS user configuration directory, with owner-only permissions on Unix. Protect this file and keep it out of synced folders and source control. Never share sign-in links.
 
 ## Responses
