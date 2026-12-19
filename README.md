@@ -23,15 +23,17 @@ For API commands, set `OPENAI_API_KEY` in your environment. Obtain a key from th
 
 ### WebAssembly
 
-From a checkout, build the stateless CLI for a JavaScript host with Go’s matching `wasm_exec.js` runtime.
+From a checkout, build the CLI for a JavaScript host with Go’s matching `wasm_exec.js` runtime.
 
 ```sh
 GOOS=js GOARCH=wasm go build -o openai.wasm ./cmd/openai
 ```
 
-Use `responses`, `chat` or `decisions` with a prompt argument or stdin. The host supplies arguments, environment and I/O. Browser requests use Fetch and require an endpoint that permits the origin. Keep long-lived API keys on a server and use a trusted, authenticated proxy with `--base-url`. Never embed a secret in browser code.
+Use `responses`, `chat`, `models` or `decisions` with a prompt argument or stdin. The host supplies arguments, environment and I/O. Browser requests use Fetch and require an endpoint that permits the origin. Keep long-lived API keys on a server and use a trusted, authenticated proxy with `--base-url`. Never embed a secret in browser code.
 
-CI runs the command tests in Node with simulated HTTP responses. It also checks compilation for `GOOS=wasip1 GOARCH=wasm`. Standard WASI Preview 1 lacks outbound HTTP. Use native builds for local sessions, Dots, background work, Live, ChatGPT sign-in and Codex.
+CI runs the command tests in Node with simulated HTTP responses. It also checks compilation for `GOOS=wasip1 GOARCH=wasm`. Standard WASI Preview 1 lacks outbound HTTP. Use native builds for filesystem sessions, background work, Live, ChatGPT sign-in and Codex.
+
+Hosts with IndexedDB also support `dots create`, `dots list`, `dots inspect` and `dots chat`. Each Dot stores its instructions, prompts, replies and settings in the origin’s `picatz-openai` database. Other scripts on the same origin can read them. Use a trusted, dedicated origin and clear its site data to remove stored history. Private browsing and storage eviction can discard it. A Dot requires its original API endpoint. Concurrent changes reject a stale save and return the unsaved reply with a nonzero exit status. Ordinary one-shot prompts remain stateless.
 
 ## Try the CLI offline
 

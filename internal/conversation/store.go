@@ -71,6 +71,11 @@ func (s Store) Load(id string) (Session, error) {
 	if err != nil {
 		return session, err
 	}
+	return decodeSession(id, data)
+}
+
+func decodeSession(id string, data []byte) (Session, error) {
+	var session Session
 	if len(data) > maxSessionBytes {
 		return session, fmt.Errorf("session exceeds 8 MiB")
 	}
@@ -154,15 +159,9 @@ func (s Store) Save(session *Session) error {
 	if err == nil && current.Revision != session.Revision || errors.Is(err, os.ErrNotExist) && session.Revision != 0 {
 		return ErrConflict
 	}
-	next := session.Clone()
-	next.Revision++
-	next.Updated = time.Now().UTC()
-	data, err := json.MarshalIndent(next, "", "  ")
+	next, data, err := encodeNext(session)
 	if err != nil {
 		return err
-	}
-	if len(data) > maxSessionBytes {
-		return fmt.Errorf("session exceeds 8 MiB")
 	}
 	f, err := os.CreateTemp(s.Dir, ".session-*")
 	if err != nil {
@@ -186,4 +185,18 @@ func (s Store) Save(session *Session) error {
 	}
 	*session = next
 	return nil
+}
+
+func encodeNext(session *Session) (Session, []byte, error) {
+	next := session.Clone()
+	next.Revision++
+	next.Updated = time.Now().UTC()
+	data, err := json.MarshalIndent(next, "", "  ")
+	if err != nil {
+		return Session{}, nil, err
+	}
+	if len(data) > maxSessionBytes {
+		return Session{}, nil, fmt.Errorf("session exceeds 8 MiB")
+	}
+	return next, data, nil
 }
