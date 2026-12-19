@@ -12,12 +12,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/openai/openai-go/v3"
 	"github.com/picatz/openai/internal/chat/storage"
 	"github.com/picatz/openai/internal/terminal"
-	"github.com/segmentio/ksuid"
 	"golang.org/x/term"
 )
 
@@ -673,12 +673,8 @@ func (cs *Session) chatRequest(ctx context.Context, nextUserMessage openai.ChatC
 	cs.Messages = append(cs.Messages, resp.Choices[0].Message)
 	cs.CurrentTokensUsed += resp.Usage.TotalTokens
 
-	// The reqRespPairKey is a K-Sortable Unique IDentifier (KSUID) for the request and response.
-	//
-	// This is useful for iterating over the cache in a sorted order, which we can
-	// use to do things like summarize the conversation based on the most recent
-	// messages in the backend.
-	reqRespPairKey := fmt.Sprintf("%s-%s", ksuid.New(), resp.ID)
+	// Prefix new cache entries with a time-ordered UUID.
+	reqRespPairKey := fmt.Sprintf("%s-%s", uuid.NewV7(), resp.ID)
 
 	// Save the request and response to the backend storage.
 	if err := cs.StorageBackend.Set(ctx, reqRespPairKey, ReqRespPair{

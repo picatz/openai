@@ -10,11 +10,13 @@ import (
 	"regexp"
 	"sort"
 	"time"
+	"uuid"
 )
 
 const maxSessionBytes = 8 << 20
 
-var validID = regexp.MustCompile(`^[0-9A-Za-z]{27}$`)
+// Transcripts created before UUIDv7 use 27-character KSUIDs.
+var legacyID = regexp.MustCompile(`^[0-9A-Za-z]{27}$`)
 var ErrConflict = errors.New("session changed in another process; reload it before saving")
 
 var validName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,62}$`)
@@ -32,8 +34,11 @@ func (s Store) path(id string) (string, error) {
 		if !validName.MatchString(id) || !filepath.IsLocal(id+".json") {
 			return "", fmt.Errorf("invalid name %q: use up to 63 lowercase letters, digits, hyphens or underscores starting with a letter", id)
 		}
-	} else if !validID.MatchString(id) {
-		return "", fmt.Errorf("invalid session ID")
+	} else if !legacyID.MatchString(id) {
+		u, err := uuid.Parse(id)
+		if err != nil || u.String() != id || u[6]>>4 != 7 {
+			return "", fmt.Errorf("invalid session ID")
+		}
 	}
 	return filepath.Join(s.Dir, id+".json"), nil
 }

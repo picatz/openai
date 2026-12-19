@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"uuid"
 )
 
 func TestStoreRoundtripAndConflict(t *testing.T) {
@@ -69,5 +70,20 @@ func TestStoreLockPreservesHistory(t *testing.T) {
 	after, _ := os.ReadFile(path)
 	if string(before) != string(after) {
 		t.Fatal("history changed")
+	}
+}
+
+func TestSessionIDs(t *testing.T) {
+	store := Store{Dir: t.TempDir()}
+	s := New(Chat, "https://example.invalid/v1/", "test")
+	if id, err := uuid.Parse(s.ID); err != nil || id[6]>>4 != 7 {
+		t.Fatalf("expected UUIDv7, got %q", s.ID)
+	}
+	s.ID = "0ujtsYcgvSTl8PAuAdqWYSMnLOv"
+	if err := store.Save(&s); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.Load(s.ID); err != nil || got.ID != s.ID {
+		t.Fatal(got, err)
 	}
 }
