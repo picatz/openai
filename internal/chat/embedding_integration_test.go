@@ -4,14 +4,14 @@ package chat_test
 
 import (
 	"fmt"
+	"math"
+	"os"
+	"testing"
+
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/lipgloss/table"
 	"github.com/openai/openai-go/v3"
 	"github.com/picatz/openai/internal/chat"
-	"github.com/shoenig/test/must"
-	"math"
-	"os"
-	"testing"
 )
 
 func TestChunkString_consign_similarity(t *testing.T) {
@@ -25,16 +25,9 @@ func TestChunkString_consign_similarity(t *testing.T) {
 	)
 
 	chunks, err := chat.ChunkString(input, chunkSize)
-	must.NoError(t, err)
-
-	// expectedChunks := []string{
-	// 	"I like red cats",
-	// 	"and blue dogs.",
-	// 	"Red cats are my",
-	// 	"favorite.",
-	// }
-
-	// must.Eq(t, expectedChunks, chunks)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	client := openai.NewClient()
 
@@ -51,7 +44,9 @@ func TestChunkString_consign_similarity(t *testing.T) {
 				OfString: openai.String(a),
 			},
 		})
-		must.NoError(t, err)
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		bEmbedding, err := client.Embeddings.New(t.Context(), openai.EmbeddingNewParams{
 			Model: openai.EmbeddingModelTextEmbedding3Small,
@@ -59,7 +54,9 @@ func TestChunkString_consign_similarity(t *testing.T) {
 				OfString: openai.String(b),
 			},
 		})
-		must.NoError(t, err)
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		return cosinePair{
 			A: a,

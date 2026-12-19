@@ -5,87 +5,53 @@ import (
 
 	"github.com/openai/openai-go/v3"
 	"github.com/picatz/openai/internal/chat/storage"
-	"github.com/shoenig/test/must"
 )
 
-// BackendSuite tests a backend implementation of the storage package, using
-// the provided backend instance to perform the tests.
 func BackendSuite(t *testing.T, backend storage.Backend[string, string]) {
 	t.Helper()
-
-	err := backend.Set(t.Context(), "hello", "world")
-	must.NoError(t, err)
-
-	value, ok, err := backend.Get(t.Context(), "hello")
-	must.NoError(t, err)
-	must.True(t, ok)
-	must.Eq(t, "world", value)
-
-	err = backend.Set(t.Context(), "hello again", "world2")
-	must.NoError(t, err)
-
-	value, ok, err = backend.Get(t.Context(), "hello again")
-	must.NoError(t, err)
-	must.True(t, ok)
-	must.Eq(t, "world2", value)
-
-	entries, next, err := backend.List(t.Context(), storage.PageSize(1), nil)
-	must.NoError(t, err)
-	must.NotNil(t, next)
-
-	for key, value := range entries {
-		must.Eq(t, "hello again", key)
-		must.Eq(t, "world2", value)
-	}
-
-	entries, next, err = backend.List(t.Context(), nil, next)
-	must.NoError(t, err)
-	must.Nil(t, next)
-
-	for key, value := range entries {
-		must.Eq(t, "hello", key)
-		must.Eq(t, "world", value)
-	}
+	checkBackend(t, backend, func(s string) string { return s }, func(s string) string { return s })
 }
 
-func BackendSuite_openai_chat_messages(t *testing.T, b storage.Backend[string, openai.ChatCompletionMessage]) {
-	firstKey := "hello"
-	secondKey := "hello again"
+func MessageBackendSuite(t *testing.T, b storage.Backend[string, openai.ChatCompletionMessage]) {
+	t.Helper()
+	checkBackend(t, b, func(s string) openai.ChatCompletionMessage {
+		return openai.ChatCompletionMessage{Role: "user", Content: s}
+	}, func(m openai.ChatCompletionMessage) string { return m.Content })
+}
 
-	firstMessage := openai.ChatCompletionMessage{Role: "user", Content: "world"}
-	secondMessage := openai.ChatCompletionMessage{Role: "user", Content: "world2"}
-
-	err := b.Set(t.Context(), firstKey, firstMessage)
-	must.NoError(t, err)
-
-	value, ok, err := b.Get(t.Context(), firstKey)
-	must.NoError(t, err)
-	must.True(t, ok)
-	must.Eq(t, firstMessage.Content, value.Content)
-
-	err = b.Set(t.Context(), secondKey, secondMessage)
-	must.NoError(t, err)
-
-	value, ok, err = b.Get(t.Context(), secondKey)
-	must.NoError(t, err)
-	must.True(t, ok)
-	must.Eq(t, secondMessage.Content, value.Content)
-
-	entries, next, err := b.List(t.Context(), storage.PageSize(1), nil)
-	must.NoError(t, err)
-	must.NotNil(t, next)
-
-	for key, value := range entries {
-		must.Eq(t, secondKey, key)
-		must.Eq(t, secondMessage.Content, value.Content)
+func checkBackend[V any](t *testing.T, b storage.Backend[string, V], value func(string) V, content func(V) string) {
+	t.Helper()
+	ctx := t.Context()
+	pairs := []struct{ key, text string }{{"hello", "world"}, {"hello again", "world2"}}
+	for _, p := range pairs {
+		if err := b.Set(ctx, p.key, value(p.text)); err != nil {
+			t.Fatal(err)
+		}
+		v, ok, err := b.Get(ctx, p.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok || content(v) != p.text {
+			t.Fatalf("Get(%q) = (%q, %t), want (%q, true)", p.key, content(v), ok, p.text)
+		}
 	}
-
-	entries, next, err = b.List(t.Context(), nil, next)
-	must.NoError(t, err)
-	must.Nil(t, next)
-
-	for key, value := range entries {
-		must.Eq(t, firstKey, key)
-		must.Eq(t, firstMessage.Content, value.Content)
+	// The newest entry comes first. A missing or empty page should fail too.
+	var token *string
+	for i := len(pairs) - 1; i >= 0; i-- {
+		entries, next, err := b.List(ctx, storage.PageSize(1), token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := 0
+		for k, v := range entries {
+			count++
+			if k != pairs[i].key || content(v) != pairs[i].text {
+				t.Fatalf("got (%q, %q), want (%q, %q)", k, content(v), pairs[i].key, pairs[i].text)
+			}
+		}
+		if count != 1 || (next != nil) != (i > 0) {
+			t.Fatalf("page for %q has %d entries, has next = %t", pairs[i].key, count, next != nil)
+		}
+		token = next
 	}
 }
