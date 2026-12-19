@@ -31,6 +31,9 @@ func newWorkspaceAgentsCommand(app *application, transport http.RoundTripper) *c
 			defer cancel()
 		}
 		out := cmd.OutOrStdout()
+		if cmd.Flags().Changed("workspace") {
+			return errors.New("published agents use a trigger ID instead of --workspace")
+		}
 		if cmd == trigger {
 			if _, _, tty := terminalFiles(cmd); tty && len(args) == 1 {
 				return errors.New("include a prompt or pipe it on stdin")

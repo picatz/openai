@@ -84,7 +84,7 @@ func (a *Admin) ListDots(ctx context.Context, limit int, page string) (DotPage, 
 		q.Set("page", page)
 	}
 	var result DotPage
-	if err := a.request(ctx, http.MethodGet, "?"+q.Encode(), &result); err != nil {
+	if err := a.request(ctx, http.MethodGet, "dots?"+q.Encode(), &result); err != nil {
 		return DotPage{}, err
 	}
 	if result.Object != "page" || result.Data == nil || result.HasMore && (result.Next == nil || *result.Next == "" || *result.Next == page) {
@@ -118,7 +118,7 @@ func (a *Admin) dot(ctx context.Context, id, action string) (Dot, error) {
 		path += "/" + action
 	}
 	var d Dot
-	if err := a.request(ctx, method, path, &d); err != nil {
+	if err := a.request(ctx, method, "dots"+path, &d); err != nil {
 		return Dot{}, err
 	}
 	if d.Object != "workspace.dot" || ValidateDot(d.ID) != nil {
@@ -131,7 +131,7 @@ func (a *Admin) request(ctx context.Context, method, suffix string, out any) err
 	if a.key == "" {
 		return errors.New("missing ChatGPT workspace admin key")
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "https://api.chatgpt.com/v1/manage/workspaces/"+a.workspace+"/dots"+suffix, nil)
+	req, err := http.NewRequestWithContext(ctx, method, "https://api.chatgpt.com/v1/manage/workspaces/"+a.workspace+"/"+suffix, nil)
 	if err != nil {
 		return errors.New("invalid workspace request")
 	}
