@@ -142,6 +142,18 @@ openai doctor --require api-key,endpoint -o json
 
 Doctor checks local configuration without contacting a service, running Codex or creating files. It omits account names, URLs, paths and credentials. A broken configuration or unmet requirement returns a nonzero exit status. Missing optional tools and sign-ins are informational. Agents can parse stdout as a JSON object with `ok` and `checks` even when a check fails. Each check has a stable `name`, a `status` and a human-readable `message`. Check names are listed in `doctor --help`.
 
+## Short-lived credentials for automation
+
+For an enrolled workload with a service account binding, `openai auth workload-token` exchanges one projected token at `https://auth.openai.com/oauth/token`. Select `id` for an OIDC ID token or `jwt` for a projected service account JWT, according to your issuer. Use the audience configured for the provider. A ChatGPT login or Codex session is separate.
+
+```sh
+openai auth workload-token --identity-provider "$provider_id" \
+  --service-account "$account_id" --subject-type jwt \
+  < "$projected_token_file" | trusted-consumer
+```
+
+Replace `trusted-consumer` with a program that accepts a bearer token on stdin. Both streams contain secrets. Disable tracing, avoid logs and check pipeline failures. The command refuses terminals and writes only a short-lived access token and newline on success. It does not store or refresh credentials. Go callers can use [workload.Config.Exchange](workload/exchange.go). For long-running applications use the Go SDK's `option.WithWorkloadIdentity` for refresh.
+
 ## ChatGPT sign-in
 
 Run `openai auth login` and open the short-lived link in a browser on the same computer. Eligible users can grant [ChatGPT plan access](https://developers.openai.com/siwc/token-sharing-open-source/). To keep separate registrations, supply a local label such as `openai auth login work`. The default label is `default`.
