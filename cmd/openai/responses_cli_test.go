@@ -19,6 +19,11 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// A detached test worker re-executes the test binary with the real CLI arguments.
+	if len(os.Args) > 3 && os.Args[1] == "daemon" && os.Args[2] == "serve" && os.Args[3] == "--notify-ready" {
+		main()
+		return
+	}
 	if os.Getenv("OPENAI_CODEX_TUI_FAKE") == "1" && len(os.Args) == 2 && os.Args[1] == "app-server" {
 		runCodexTUITestHelper()
 		os.Exit(0)

@@ -141,8 +141,7 @@ func (app *application) runSessionPrompt(cmd *cobra.Command, args []string, api 
 }
 
 func (app *application) sendSessionPrompt(cmd *cobra.Command, session conversation.Session, store *conversation.Store, prompt string) error {
-	messages := append(append([]conversation.Message(nil), session.Messages...), conversation.Message{Role: "user", Content: prompt})
-	result, err := app.backend().Generate(cmd.Context(), conversation.Request{API: session.API, Model: session.Model, Messages: messages, ResponsesItems: session.ResponsesItems, WebSearch: app.webSearch}, func(delta string) error {
+	result, err := generateTurn(cmd.Context(), app.backend(), &session, prompt, app.webSearch, func(delta string) error {
 		if app.stream && app.output == "text" {
 			_, err := io.WriteString(cmd.OutOrStdout(), delta)
 			return err
@@ -152,12 +151,6 @@ func (app *application) sendSessionPrompt(cmd *cobra.Command, session conversati
 	if err != nil {
 		return err
 	}
-	session.Messages = append(messages, conversation.Message{Role: "assistant", Content: result.Text})
-	session.ResponsesItems = result.ResponsesItems
-	session.LastResponseID = result.ResponseID
-	session.Usage.Input += result.Usage.Input
-	session.Usage.Output += result.Usage.Output
-	session.Usage.Total += result.Usage.Total
 	var saveErr error
 	if store != nil {
 		if err := store.Save(&session); err != nil {
@@ -238,4 +231,20 @@ func (app *application) createChat(cmd *cobra.Command, args []string) error {
 	}
 	_, err = fmt.Fprintln(cmd.OutOrStdout(), choice.Message.Content+choice.Message.Refusal)
 	return err
+}
+
+// generateTurn stages a complete reply in memory. The caller owns the commit.
+func generateTurn(ctx context.Context, backend conversation.Backend, session *conversation.Session, prompt string, webSearch bool, emit func(string) error) (conversation.Result, error) {
+	messages := append(append([]conversation.Message(nil), session.Messages...), conversation.Message{Role: "user", Content: prompt})
+	result, err := backend.Generate(ctx, conversation.Request{API: session.API, Model: session.Model, Messages: messages, ResponsesItems: session.ResponsesItems, WebSearch: webSearch}, emit)
+	if err != nil {
+		return result, err
+	}
+	session.Messages = append(messages, conversation.Message{Role: "assistant", Content: result.Text})
+	session.ResponsesItems = result.ResponsesItems
+	session.LastResponseID = result.ResponseID
+	session.Usage.Input += result.Usage.Input
+	session.Usage.Output += result.Usage.Output
+	session.Usage.Total += result.Usage.Total
+	return result, nil
 }
