@@ -56,6 +56,18 @@ go run ./examples/offline ./picatz-openai
 
 The [example](examples/offline/main.go) starts a temporary loopback API, runs diagnostics and model discovery, submits a two-turn Dot and checks the final reply. It uses synthetic credentials and isolated history, prints the commands and JSON result, then cleans up. A successful run exits with code zero. No paid API calls or installed model are required.
 
+## ChatGPT workspace access reviews
+
+Use the same workspace UUID and a dedicated ChatGPT admin key with `chatgpt.enterprise.user.read` for active members or `chatgpt.enterprise.directory.read` for groups and membership.
+
+```sh
+openai workspace users list -o json
+openai workspace groups list
+openai workspace groups members "$group_id"
+```
+
+The user list excludes inactive users and service accounts. Check group membership separately for group managers and deactivated members. Keep these results private. Pass `next` as `--page` on the same command while `has_more` is true. The CLI translates between user IDs and directory cursors.
+
 ## Personal ChatGPT Dots
 
 Use the native CLI or the [workspace Go package](workspace) for [ChatGPT Admin API](https://chatgpt.com/public/admin/api-reference) operations. Local `openai dots` conversations remain on your device. The commands below manage real personal Dots in the selected ChatGPT workspace.

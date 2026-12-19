@@ -39,7 +39,8 @@ func newWorkspaceCommand(app *application, transport http.RoundTripper) *cobra.C
 	dots.AddCommand(newDotDraftCommand(app))
 	var id, page string
 	var limit int
-	dots.PersistentFlags().StringVar(&id, "workspace", os.Getenv("CHATGPT_WORKSPACE_ID"), "ChatGPT workspace UUID (CHATGPT_WORKSPACE_ID)")
+	root.PersistentFlags().StringVar(&id, "workspace", os.Getenv("CHATGPT_WORKSPACE_ID"), "ChatGPT workspace UUID (CHATGPT_WORKSPACE_ID)")
+	addDirectory(root, app, transport, &id)
 	for _, action := range []string{"list", "get", "pause", "resume"} {
 		var apply bool
 		write := action == "pause" || action == "resume"
