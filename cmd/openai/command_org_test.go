@@ -55,3 +55,28 @@ func TestOrgIsolation(t *testing.T) {
 		t.Fatal(err, calls)
 	}
 }
+
+func TestOrgAccessReviews(t *testing.T) {
+	t.Setenv("OPENAI_ADMIN_KEY", "admin")
+	for _, tc := range []struct {
+		args       []string
+		path, want string
+	}{
+		{[]string{"users", "list", "--project", "proj_42"}, "projects/proj_42/users", "owner"},
+		{[]string{"identity-providers", "list"}, "workload_identity_providers", "https://issuer.example"},
+	} {
+		var out, hint bytes.Buffer
+		cmd := newOrgCommand(&application{output: "text"}, roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.Method != "GET" || r.URL.Path != "/v1/organization/"+tc.path || r.Header.Get("Authorization") != "Bearer admin" || r.URL.Query().Get("after") != "previous" {
+				t.Fatal(r.URL)
+			}
+			return fakeResponse(r, 200, "application/json", `{"data":[{"id":"one","role":"owner","enabled":true,"issuer":"https://issuer.example"}],"has_more":true,"last_id":"one"}`), nil
+		}))
+		cmd.SetArgs(append(tc.args, "--after", "previous"))
+		cmd.SetOut(&out)
+		cmd.SetErr(&hint)
+		if err := cmd.ExecuteContext(t.Context()); err != nil || !strings.Contains(out.String(), tc.want) || !strings.Contains(hint.String(), `--after "one"`) {
+			t.Fatal(err, out.String(), hint.String())
+		}
+	}
+}

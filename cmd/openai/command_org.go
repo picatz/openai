@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -25,6 +27,7 @@ func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command
 	var limit int64
 	var after string
 	var archived bool
+	var project string
 	org := &cobra.Command{Use: "org", Short: "Inspect your OpenAI API organization (requires OPENAI_ADMIN_KEY)",
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			if app.endpoint() != "https://api.openai.com/v1/" {
@@ -52,7 +55,7 @@ func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command
 			service = openai.NewAdminOrganizationService(option.WithBaseURL("https://api.openai.com/v1/"), option.WithHTTPClient(client), option.WithAdminAPIKey(key), option.WithMaxRetries(0), httpguard.LimitJSONResponse(8<<20, 64<<10))
 			return nil
 		}}
-	for _, kind := range []string{"projects", "users"} {
+	for _, kind := range []string{"projects", "users", "identity-providers"} {
 		group := &cobra.Command{Use: kind, Short: "Inspect organization " + kind}
 		list := &cobra.Command{Use: "list", Short: "List one page of " + kind, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 			if kind == "projects" {
@@ -65,6 +68,46 @@ func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command
 					return orgError(err)
 				}
 				return printOrgPage(cmd, app.output, page, [3]string{"ID", "STATUS", "NAME"}, func(p openai.Project) [3]string { return [3]string{p.ID, p.Status, p.Name} })
+			}
+			if kind == "identity-providers" {
+				params := openai.AdminOrganizationWorkloadIdentityProviderListParams{Limit: openai.Int(limit)}
+				if after != "" {
+					params.After = openai.String(after)
+				}
+				page, err := service.WorkloadIdentityProviders.List(cmd.Context(), params)
+				if err != nil {
+					return orgError(err)
+				}
+				if page == nil || !page.JSON.Data.Valid() || page.HasMore && len(page.Data) == 0 {
+					return errors.New("invalid identity provider page")
+				}
+				last := ""
+				if len(page.Data) > 0 {
+					last = page.Data[len(page.Data)-1].ID
+				}
+				if page.HasMore && (last == "" || last == after) {
+					return errors.New("missing identity provider continuation")
+				}
+				if app.output == "json" {
+					return json.NewEncoder(cmd.OutOrStdout()).Encode(json.RawMessage(page.RawJSON()))
+				}
+				return printOrgRows(cmd, page.Data, page.HasMore, last, [3]string{"ID", "ENABLED", "ISSUER"}, func(p openai.WorkloadIdentityProvider) [3]string {
+					return [3]string{p.ID, strconv.FormatBool(p.Enabled), p.Issuer}
+				})
+			}
+			if cmd.Flags().Changed("project") {
+				if !regexp.MustCompile(`^[a-zA-Z0-9_-]+$`).MatchString(project) {
+					return errors.New("invalid project ID")
+				}
+				params := openai.AdminOrganizationProjectUserListParams{Limit: openai.Int(limit)}
+				if after != "" {
+					params.After = openai.String(after)
+				}
+				page, err := service.Projects.Users.List(cmd.Context(), project, params)
+				if err != nil {
+					return orgError(err)
+				}
+				return printOrgPage(cmd, app.output, page, [3]string{"ID", "PROJECT ROLE", "EMAIL"}, func(u openai.ProjectUser) [3]string { return [3]string{u.ID, u.Role, u.Email} })
 			}
 			params := openai.AdminOrganizationUserListParams{Limit: openai.Int(limit)}
 			if after != "" {
@@ -80,6 +123,9 @@ func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command
 		list.Flags().StringVar(&after, "after", "", "Resume after this object ID")
 		if kind == "projects" {
 			list.Flags().BoolVar(&archived, "include-archived", false, "Include archived projects")
+		}
+		if kind == "users" {
+			list.Flags().StringVar(&project, "project", "", "List users and roles within this project")
 		}
 		group.AddCommand(list)
 		org.AddCommand(group)
@@ -102,9 +148,12 @@ func printOrgPage[T any](cmd *cobra.Command, format string, page *pagination.Con
 	if format == "json" {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(json.RawMessage(page.RawJSON()))
 	}
+	return printOrgRows(cmd, page.Data, page.HasMore, page.LastID, headers, row)
+}
+func printOrgRows[T any](cmd *cobra.Command, data []T, more bool, last string, headers [3]string, row func(T) [3]string) error {
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, strings.Join(headers[:], "\t"))
-	for _, item := range page.Data {
+	for _, item := range data {
 		cells := row(item)
 		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\n", tableCell(cells[0]), tableCell(cells[1]), tableCell(cells[2])); err != nil {
 			return err
@@ -113,8 +162,8 @@ func printOrgPage[T any](cmd *cobra.Command, format string, page *pagination.Con
 	if err := w.Flush(); err != nil {
 		return err
 	}
-	if page.HasMore {
-		_, err := fmt.Fprintf(cmd.ErrOrStderr(), "More results available. Repeat with --after %q\n", page.LastID)
+	if more {
+		_, err := fmt.Fprintf(cmd.ErrOrStderr(), "More results available. Repeat with --after %q\n", last)
 		return err
 	}
 	return nil
