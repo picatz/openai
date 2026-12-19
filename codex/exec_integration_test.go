@@ -6,24 +6,61 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing/object"
 )
+
+// Keep live tests local and reproducible. Git is needed only for the
+// integration fixture and never clones or pushes a repository.
+func gitTest(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-c", "user.name=Codex Tests", "-c", "user.email=codex-tests@example.com", "-c", "commit.gpgSign=false", "-c", "core.hooksPath=" + filepath.Join(dir, ".git", "disabled-hooks")}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_NOSYSTEM=1", "SYSTEMROOT=" + os.Getenv("SYSTEMROOT")}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+}
+
+func testRepository(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, ".github", "workflows"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{
+		"go.mod":   "module example.org/greet\n\ngo 1.27\n",
+		"greet.go": "// Package greet builds a greeting.\npackage greet\n\nfunc Hello(name string) string { return \"Hello, \" + name }\n",
+		".github/workflows/test.yml": `name: test
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: go test ./...
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitTest(t, dir, "init")
+	gitTest(t, dir, "add", ".")
+	gitTest(t, dir, "commit", "-m", "Add greeting and tests")
+	return dir
+}
+
+func TestLocalRepositoryFixture(t *testing.T) {
+	dir := testRepository(t)
+	gitTest(t, dir, "diff", "--exit-code", "HEAD")
+}
 
 func TestExec_Run(t *testing.T) {
 	requireLiveTests(t)
-	dir := t.TempDir()
-
-	repo, err := git.PlainCloneContext(t.Context(), dir, false, &git.CloneOptions{
-		URL: "https://github.com/hashicorp/go-getter.git",
-	})
-	if err != nil {
-		t.Fatalf("failed to clone repo: %v", err)
-	}
+	dir := testRepository(t)
 
 	pathToCodex, err := findCodexPath()
 	if err != nil {
@@ -36,15 +73,9 @@ func TestExec_Run(t *testing.T) {
 	}
 
 	firstStream, err := exec.Run(t.Context(), Args{
-		Input:       "What is the main purpose of this repository?",
-		SandboxMode: SandboxModeWorkspaceWrite,
-		WorkingDirectory: func() string {
-			w, err := repo.Worktree()
-			if err != nil {
-				t.Fatalf("failed to get worktree: %v", err)
-			}
-			return w.Filesystem.Root()
-		}(),
+		Input:            "What is the main purpose of this repository?",
+		SandboxMode:      SandboxModeWorkspaceWrite,
+		WorkingDirectory: dir,
 	})
 	if err != nil {
 		t.Fatalf("failed to run codex: %v", err)
@@ -142,30 +173,17 @@ func TestRun(t *testing.T) {
 
 func TestRun_MakeMultipleChanges(t *testing.T) {
 	requireLiveTests(t)
-	dir := t.TempDir()
-
-	repo, err := git.PlainCloneContext(t.Context(), dir, false, &git.CloneOptions{
-		URL: "https://github.com/hashicorp/go-getter.git",
-	})
-	if err != nil {
-		t.Fatalf("failed to clone repo: %v", err)
-	}
+	dir := testRepository(t)
 
 	var threadID string
 
 	for event, err := range Run(t.Context(), Args{
-		Input:           "Hello!",
-		SandboxMode:     SandboxModeReadOnly,
-		IncludePlanTool: true,
-		FullAuto:        true,
-		ThreadID:        threadID,
-		WorkingDirectory: func() string {
-			w, err := repo.Worktree()
-			if err != nil {
-				t.Fatalf("failed to get worktree: %v", err)
-			}
-			return w.Filesystem.Root()
-		}(),
+		Input:            "Hello!",
+		SandboxMode:      SandboxModeReadOnly,
+		IncludePlanTool:  true,
+		FullAuto:         true,
+		ThreadID:         threadID,
+		WorkingDirectory: dir,
 	}) {
 		if err != nil {
 			t.Fatalf("failed to read event: %v", err)
@@ -183,17 +201,11 @@ func TestRun_MakeMultipleChanges(t *testing.T) {
 		Input: "Add an AGENTS.md file to this repository." +
 			"https://agents.md/ describes the format. https://github.com/openai/agents.md is another useful resource." +
 			" Make sure it is useful for an AI agents, but understandable for humans too, as it may be read by both.",
-		SandboxMode:     SandboxModeWorkspaceWrite,
-		IncludePlanTool: true,
-		FullAuto:        true,
-		ThreadID:        threadID,
-		WorkingDirectory: func() string {
-			w, err := repo.Worktree()
-			if err != nil {
-				t.Fatalf("failed to get worktree: %v", err)
-			}
-			return w.Filesystem.Root()
-		}(),
+		SandboxMode:      SandboxModeWorkspaceWrite,
+		IncludePlanTool:  true,
+		FullAuto:         true,
+		ThreadID:         threadID,
+		WorkingDirectory: dir,
 	}) {
 		if err != nil {
 			t.Fatalf("failed to read event: %v", err)
@@ -202,36 +214,23 @@ func TestRun_MakeMultipleChanges(t *testing.T) {
 	}
 
 	// Read the file to verify it was created
-	w, err := repo.Worktree()
+	root, err := os.OpenRoot(dir)
 	if err != nil {
-		t.Fatalf("failed to get worktree: %v", err)
+		t.Fatal(err)
 	}
-
-	file, err := w.Filesystem.Open("AGENTS.md")
+	defer root.Close()
+	content, err := root.ReadFile("AGENTS.md")
 	if err != nil {
-		t.Fatalf("failed to open AGENTS.md: %v", err)
+		t.Fatal(err)
 	}
-	defer file.Close()
-
-	content, err := io.ReadAll(file)
-	if err != nil {
-		t.Fatalf("failed to read AGENTS.md: %v", err)
-	}
-
 	t.Logf("AGENTS.md content:\n%s", string(content))
 
 	// Now remove the file to demo cleanup
 	for event, err := range Run(t.Context(), Args{
-		Input:       "Remove the AGENTS.md file you just created.",
-		SandboxMode: SandboxModeWorkspaceWrite,
-		ThreadID:    threadID,
-		WorkingDirectory: func() string {
-			w, err := repo.Worktree()
-			if err != nil {
-				t.Fatalf("failed to get worktree: %v", err)
-			}
-			return w.Filesystem.Root()
-		}(),
+		Input:            "Remove the AGENTS.md file you just created.",
+		SandboxMode:      SandboxModeWorkspaceWrite,
+		ThreadID:         threadID,
+		WorkingDirectory: dir,
 	}) {
 		if err != nil {
 			t.Fatalf("failed to read event: %v", err)
@@ -239,13 +238,14 @@ func TestRun_MakeMultipleChanges(t *testing.T) {
 		t.Logf("Received event: %s", event.String())
 	}
 
-	_, err = w.Filesystem.Stat("AGENTS.md")
+	_, err = root.Stat("AGENTS.md")
 	if err == nil {
 		t.Fatalf("expected AGENTS.md to be removed, but it still exists")
 	}
 
 	// Make an output schema file to guide the changes
-	schemaFilePath := w.Filesystem.Join(t.TempDir(), "output_schema.json")
+	lastMessagePath := filepath.Join(t.TempDir(), "last.json")
+	schemaFilePath := filepath.Join(t.TempDir(), "output_schema.json")
 	schemaFile, err := os.Create(schemaFilePath)
 	if err != nil {
 		t.Fatalf("failed to create output schema file: %v", err)
@@ -440,14 +440,8 @@ To see the list of permissions available for use and their parameterized names, 
 		SandboxMode:       SandboxModeWorkspaceWrite,
 		ThreadID:          threadID,
 		OutputSchemaFile:  schemaFilePath,
-		OutputLastMessage: "output_last_message.json",
-		WorkingDirectory: func() string {
-			w, err := repo.Worktree()
-			if err != nil {
-				t.Fatalf("failed to get worktree: %v", err)
-			}
-			return w.Filesystem.Root()
-		}(),
+		OutputLastMessage: lastMessagePath,
+		WorkingDirectory:  dir,
 	}) {
 		if err != nil {
 			t.Fatalf("failed to read event: %v", err)
@@ -456,7 +450,7 @@ To see the list of permissions available for use and their parameterized names, 
 	}
 
 	// Read the last message to verify the output schema was followed
-	lastMessageFile, err := os.Open("output_last_message.json")
+	lastMessageFile, err := os.Open(lastMessagePath)
 	if err != nil {
 		t.Fatalf("failed to open last message file: %v", err)
 	}
@@ -497,85 +491,44 @@ To see the list of permissions available for use and their parameterized names, 
 		for _, job := range modified.Permissions.Jobs {
 			t.Logf("\tjob %q: %q", job.ID, job.Permissions)
 		}
-		f, err := w.Filesystem.Open(modified.Path)
+		b, err := root.ReadFile(modified.Path)
 		if err != nil {
-			t.Fatalf("failed to open modified workflow file: %v", err)
+			t.Fatal(err)
 		}
-		b, err := io.ReadAll(f)
-		if err != nil {
-			t.Fatalf("failed to reall all: %v", err)
-		}
-		t.Log("\n" + string(b) + "\n")
+		t.Log(string(b))
 	}
-
-	err = os.Remove("output_last_message.json")
-	if err != nil {
-		t.Fatal(err)
+	if len(lastMessage.WorkflowsModified) == 0 {
+		t.Fatal("no workflow changes reported")
 	}
-
-	status, err := w.Status()
-	if err != nil {
-		t.Fatalf("failed to get worktree status: %v", err)
+	workflow, err := root.ReadFile(".github/workflows/test.yml")
+	if err != nil || !strings.Contains(string(workflow), "permissions:") {
+		t.Fatal("workflow permissions were not updated")
 	}
-	if status.IsClean() {
-		t.Fatalf("expected workflow updates to produce changes")
-	}
-
-	for path, fileStatus := range status {
-		if fileStatus.Worktree == git.Unmodified && fileStatus.Staging == git.Unmodified {
-			continue
-		}
-		if fileStatus.Worktree == git.Deleted || fileStatus.Staging == git.Deleted {
-			if _, err := w.Remove(path); err != nil {
-				t.Fatalf("failed to remove %s: %v", path, err)
-			}
-			continue
-		}
-		if _, err := w.Add(path); err != nil {
-			t.Fatalf("failed to stage %s: %v", path, err)
-		}
-	}
-
-	signature := &object.Signature{
-		Name:  "Codex Tests",
-		Email: "codex-tests@example.com",
-		When:  time.Now(),
-	}
-	commitHash, err := w.Commit("Use explicit workflow permissions", &git.CommitOptions{
-		Author: signature,
-	})
-	if err != nil {
-		t.Fatalf("failed to commit changes: %v", err)
-	}
-	t.Logf("Committed workflow updates: %s", commitHash.String())
 
 	var summaryBuilder strings.Builder
 	summaryBuilder.WriteString("## Summary\n\n")
-	if len(lastMessage.WorkflowsModified) == 0 {
-		summaryBuilder.WriteString("- No workflow permission updates detected\n")
-	} else {
-		for _, modified := range lastMessage.WorkflowsModified {
-			summaryBuilder.WriteString("- `")
-			summaryBuilder.WriteString(modified.Path)
-			summaryBuilder.WriteString("`: ")
-			summaryBuilder.WriteString(modified.SummaryOfChanges)
+
+	for _, modified := range lastMessage.WorkflowsModified {
+		summaryBuilder.WriteString("- `")
+		summaryBuilder.WriteString(modified.Path)
+		summaryBuilder.WriteString("`: ")
+		summaryBuilder.WriteString(modified.SummaryOfChanges)
+		summaryBuilder.WriteByte('\n')
+
+		if len(modified.Permissions.Workflow) > 0 {
+			summaryBuilder.WriteString("  - Workflow permissions: ")
+			summaryBuilder.WriteString(strings.Join(modified.Permissions.Workflow, ", "))
 			summaryBuilder.WriteByte('\n')
+		}
 
-			if len(modified.Permissions.Workflow) > 0 {
-				summaryBuilder.WriteString("  - Workflow permissions: ")
-				summaryBuilder.WriteString(strings.Join(modified.Permissions.Workflow, ", "))
+		if len(modified.Permissions.Jobs) > 0 {
+			summaryBuilder.WriteString("  - Job permissions:\n")
+			for _, job := range modified.Permissions.Jobs {
+				summaryBuilder.WriteString("    - `")
+				summaryBuilder.WriteString(job.ID)
+				summaryBuilder.WriteString("`: ")
+				summaryBuilder.WriteString(strings.Join(job.Permissions, ", "))
 				summaryBuilder.WriteByte('\n')
-			}
-
-			if len(modified.Permissions.Jobs) > 0 {
-				summaryBuilder.WriteString("  - Job permissions:\n")
-				for _, job := range modified.Permissions.Jobs {
-					summaryBuilder.WriteString("    - `")
-					summaryBuilder.WriteString(job.ID)
-					summaryBuilder.WriteString("`: ")
-					summaryBuilder.WriteString(strings.Join(job.Permissions, ", "))
-					summaryBuilder.WriteByte('\n')
-				}
 			}
 		}
 	}
