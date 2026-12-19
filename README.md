@@ -21,6 +21,12 @@ go build -o ./picatz-openai ./cmd/openai
 
 For API commands, set `OPENAI_API_KEY` in your environment. Obtain a key from the [OpenAI platform](https://platform.openai.com/). Requests use your account and may incur API charges. Never commit keys or paste them into bug reports. `openai codex` uses the separately installed Codex CLI's authentication.
 
+## Sign in to Codex
+
+Run `openai auth login` to sign in with ChatGPT through the installed Codex CLI. Use `--device-auth` on a machine without a browser. `openai auth status` reports Codex login and API key presence separately, with `-o json` for scripts. It does not validate the key. `openai auth logout` also signs out standalone Codex.
+
+[ChatGPT subscription access](https://developers.openai.com/codex/auth/) applies to Codex. Chat, Responses, Decisions and Live keep their separate endpoint and API credentials.
+
 ## Responses
 
 With a terminal attached, `openai` or `openai responses chat` opens the Bubble Tea v2 Responses chat. `openai chat` opens the same interface using Chat Completions. One-shot commands and piped input use plain stdout without terminal control sequences:
