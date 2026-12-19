@@ -12,7 +12,6 @@ require (
 	github.com/cockroachdb/pebble v1.1.5
 	github.com/creack/pty v1.1.24
 	github.com/go-git/go-git/v5 v5.19.3
-	github.com/gofrs/flock v0.12.1
 	github.com/muesli/cancelreader v0.2.2
 	github.com/openai/openai-go/v3 v3.71.2
 	github.com/picatz/jose v0.0.0-20261020142403-ef66965395a4

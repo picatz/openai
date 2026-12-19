@@ -15,7 +15,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/gofrs/flock"
+	"github.com/picatz/openai/internal/filelock"
 	"github.com/picatz/openai/internal/safefile"
 )
 
@@ -119,15 +119,11 @@ func update(ctx context.Context, dir, name string, fn func(*registry) error) err
 	if err != nil || !info.IsDir() {
 		return errors.New("invalid ChatGPT credential directory")
 	}
-	lock := flock.New(filepath.Join(dir, "accounts.lock"))
-	ok, err := lock.TryLockContext(ctx, 50*time.Millisecond)
+	lock, err := filelock.Acquire(ctx, filepath.Join(dir, "accounts.lock"))
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return errors.New("ChatGPT credentials are busy")
-	}
-	defer lock.Unlock()
+	defer lock.Close()
 	r, err := read(dir)
 	if err != nil {
 		return err
