@@ -373,3 +373,13 @@ func TestCodexHelpDoesNotChangeOtherCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyCodexArgs(t *testing.T) {
+	args := legacyCodexArgs("  @codex   explain  a + b  ", "existing")
+	if args.Input != "explain  a + b" || args.Model != "" || args.ThreadID != "existing" || args.SandboxMode != "read-only" {
+		t.Fatalf("unexpected legacy Codex arguments: %+v", args)
+	}
+	if legacyCodexArgs("@codex   ", "").Input != "" {
+		t.Fatal("empty prompt should not start Codex")
+	}
+}

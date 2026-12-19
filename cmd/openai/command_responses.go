@@ -266,12 +266,13 @@ func startResponsesChat(ctx context.Context, client *openai.Client, model string
 				continue
 			}
 		case "@codex":
-			for event, err := range codex.Run(ctx, codex.Args{
-				Input:       strings.Join(fields[1:], " "),
-				Model:       "gpt-5-codex",
-				SandboxMode: codex.SandboxModeReadOnly,
-				ThreadID:    codexThreadID,
-			}) {
+			args := legacyCodexArgs(input, codexThreadID)
+			if args.Input == "" {
+				bt.WriteString("Usage: @codex <prompt>\n")
+				bt.Flush()
+				continue
+			}
+			for event, err := range codex.Run(ctx, args) {
 				if err != nil {
 					bt.WriteString("Codex error: " + err.Error() + "\n")
 					bt.Flush()
@@ -282,9 +283,6 @@ func startResponsesChat(ctx context.Context, client *openai.Client, model string
 				}
 				switch event.Type {
 				case codex.EventTypeThreadStarted:
-					// bt.WriteString("\t" + styleFaint.Render(event.String()) + "\n")
-					// bt.WriteString("\033[0G")
-					// bt.Flush()
 					codexThreadID = event.ThreadID
 				case codex.EventTypeItemCompleted:
 					if item, ok := event.Item.(*codex.AgentMessageItem); ok {
@@ -295,16 +293,8 @@ func startResponsesChat(ctx context.Context, client *openai.Client, model string
 							break
 						}
 						bt.WriteString(s)
-						// bt.WriteString("\033[0G")
 						bt.Flush()
 					}
-				case codex.EventTypeTurnCompleted:
-					// if event.Usage != nil {
-					// 	bt.WriteString("\033[0G")
-					// 	bt.WriteString(styleFaint.Render(fmt.Sprintf("\t%s\n", event.String())))
-					// 	bt.WriteString("\033[0G")
-					// 	bt.Flush()
-					// }
 				case codex.EventTypeTurnFailed:
 					if event.Error != nil {
 						bt.WriteString("Codex turn failed: " + event.Error.Message + "\n")
@@ -315,25 +305,6 @@ func startResponsesChat(ctx context.Context, client *openai.Client, model string
 					bt.WriteString("Codex error: " + event.Message + "\n")
 					bt.WriteString("\033[0G")
 					bt.Flush()
-				case codex.EventTypeItemStarted, codex.EventTypeItemUpdated:
-					// if commandExecItem, ok := event.Item.(*codex.CommandExecutionItem); ok {
-					// 	commandExecMarkdownBlock := "```bash\n" + commandExecItem.Command + "\n```"
-					// 	s, err := renderMarkdown(commandExecMarkdownBlock, termWidth*3/4)
-					// 	if err != nil {
-					// 		bt.WriteString("Codex render error: " + err.Error() + "\n")
-					// 	}
-					// 	bt.WriteString("\t" + s)
-					// 	bt.WriteString("\033[0G")
-					// 	bt.Flush()
-					// } else {
-					// 	bt.WriteString("\t" + styleFaint.Render(event.String()+"\n"))
-					// 	bt.WriteString("\033[0G")
-					// 	bt.Flush()
-					// }
-				default:
-					// bt.WriteString("\t" + styleFaint.Render(event.String()) + "\n")
-					// bt.WriteString("\033[0G")
-					// bt.Flush()
 				}
 			}
 			continue
@@ -512,4 +483,14 @@ func cleanupResponses(ctx context.Context, client *openai.Client, ids []string) 
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// Leave Model unset so the installed Codex configuration selects it.
+func legacyCodexArgs(line, threadID string) codex.Args {
+	prompt := strings.TrimPrefix(strings.TrimSpace(line), "@codex")
+	return codex.Args{
+		Input:       strings.TrimSpace(prompt),
+		SandboxMode: codex.SandboxModeReadOnly,
+		ThreadID:    threadID,
+	}
 }
