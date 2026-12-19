@@ -212,6 +212,16 @@ openai dots cancel "$id"     # stop a pending or active run
 
 Copy the ID from `dots runs` in a new shell. Both `show` and `wait` default to the latest run. Use `-o json` for scripts. Pipe sensitive input on stdin to keep it out of shell history. Interrupting `wait` leaves the run alone.
 
+Preview a run before submitting it. The preview validates the prompts locally and reports the endpoint, saved message count, revision, tools and limits without printing the prompts, writing a job or contacting the API.
+
+```sh
+openai dots run editor "Review this draft" --dry-run -o json
+# If the reviewed revision was 3, submit the same inputs with that precondition.
+openai dots run editor "Review this draft" --if-revision 3
+```
+
+The worker checks the revision before each request, accounting for its own successful turns. It stops on intervening edits. Without the flag, it uses the latest saved conversation. A revision checks conversation state only. Callers remain responsible for keeping prompts, tool flags and endpoint settings consistent with their preview.
+
 Each run makes one to eight model turns, in order, with a combined prompt limit of 1 MiB. Each successful turn updates the Dot before the next prompt. The whole run has a two-minute deadline by default (set `--timeout` up to 24h). Web search requires explicit `--web-search` with Responses. Runs have no shell or local file tools. Requests can incur charges, including requests cancelled after dispatch.
 
 `dots run` starts a detached worker if needed. It processes queued runs one at a time and exits when idle. Use `--queue-only` to skip startup. A worker already running will still pick up the job.
@@ -223,7 +233,7 @@ openai daemon stop           # interrupt current work, leave queued runs pending
 openai daemon serve --drain  # process pending work in the foreground and exit
 ```
 
-Use the same history directory, endpoint, organization and project, or the same `--chatgpt NAME`, across commands. Workers inherit credentials at startup. Stop a persistent worker before changing API keys. Keep the history directory private and trusted. It contains prompts, replies and pending work under `dot-runs/`. Use separate directories for separate API keys.
+Use the same history directory, endpoint, organization and project, or the same `--chatgpt NAME`, across commands. Detached workers inherit the environment at startup except for the OpenAI admin key, webhook secret and unused endpoint settings. ChatGPT workers also drop API keys, custom API headers and project and organization IDs. Stop a persistent worker before changing API keys. Keep the history directory private and trusted. It contains prompts, replies and pending work under `dot-runs/`. Use separate directories for separate API keys.
 
 A worker survives closing the terminal while the machine and user session stay active. After reboot or forced exit, start a worker to process pending jobs. Interrupted runs are never retried automatically. Inspect saved replies and Dot history before resubmitting.
 

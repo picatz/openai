@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/picatz/openai/internal/dotrun"
@@ -48,7 +49,7 @@ func (app *application) launchWorker(cmd *cobra.Command, q *dotrun.Queue, drain 
 	if err := detach(child); err != nil {
 		return err
 	}
-	child.Env = append(os.Environ(), "OPENAI_BASE_URL="+app.endpoint())
+	child.Env = app.workerEnv(os.Environ())
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		return err
@@ -84,4 +85,23 @@ func (app *application) launchWorker(cmd *cobra.Command, q *dotrun.Queue, drain 
 			return fmt.Errorf("worker exited during startup; run %s daemon serve for details", cmd.Root().Name())
 		}
 	}
+}
+
+// A detached worker can outlive its parent shell. Drop unrelated OpenAI
+// credentials even when they were exported for another command.
+func (app *application) workerEnv(env []string) []string {
+	child := make([]string, 0, len(env)+1)
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		switch strings.ToUpper(key) {
+		case "OPENAI_ADMIN_KEY", "OPENAI_WEBHOOK_SECRET", "OPENAI_BASE_URL", "OPENAI_API_URL":
+			continue
+		case "OPENAI_API_KEY", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID", "OPENAI_CUSTOM_HEADERS":
+			if app.plan {
+				continue
+			}
+		}
+		child = append(child, entry)
+	}
+	return append(child, "OPENAI_BASE_URL="+app.endpoint())
 }

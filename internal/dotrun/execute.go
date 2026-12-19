@@ -80,7 +80,12 @@ func (w *Worker) execute(parent context.Context, r Run, prompts []string, step S
 				return err
 			}
 			if !stop && ctx.Err() == nil {
-				outcome = step(ctx, r.Job, prompt)
+				// Each completed step commits exactly one new history revision.
+				job := r.Job
+				if job.Revision != 0 {
+					job.Revision += current.Completed
+				}
+				outcome = step(ctx, job, prompt)
 			}
 		}
 		more := false

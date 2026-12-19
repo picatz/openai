@@ -131,6 +131,9 @@ func (app *application) backgroundStep() dotrun.Step {
 		if err != nil {
 			return dotrun.Outcome{Failure: "cannot read Dot history"}
 		}
+		if job.Revision != 0 && s.Revision != job.Revision {
+			return dotrun.Outcome{Failure: "Dot changed since review; preview the run again"}
+		}
 		if s.API != job.API || s.Endpoint != app.endpoint() || s.Model != job.Model || app.plan && s.API != conversation.Responses {
 			return dotrun.Outcome{Failure: "Dot configuration changed; check the endpoint and model"}
 		}
