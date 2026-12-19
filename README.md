@@ -33,6 +33,16 @@ Use `responses`, `chat` or `decisions` with a prompt argument or stdin. The host
 
 CI runs the command tests in Node with simulated HTTP responses. It also checks compilation for `GOOS=wasip1 GOARCH=wasm`. Standard WASI Preview 1 lacks outbound HTTP. Use native builds for local sessions, Dots, background work, Live, ChatGPT sign-in and Codex.
 
+## Discover API models
+
+```sh
+openai models list
+openai models get gpt-4o -o json
+openai models list --base-url http://localhost:11434/v1
+```
+
+These read-only calls use the selected API endpoint. Set credentials appropriate for that endpoint before switching. The table shows ownership and announced shutdown dates where available. JSON preserves provider-specific fields. For ChatGPT plan models use `openai auth models`.
+
 ## Offline diagnostics
 
 ```sh
