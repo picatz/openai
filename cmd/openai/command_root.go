@@ -13,18 +13,19 @@ import (
 )
 
 type application struct {
-	plan       bool
-	legacy     bool
-	temporary  bool
-	historyDir string
-	sessionID  string
-	client     openai.Client
-	model      string
-	baseURL    string
-	timeout    time.Duration
-	output     string
-	stream     bool
-	webSearch  bool
+	plan        bool
+	legacy      bool
+	temporary   bool
+	historyDir  string
+	historyRoot string // before account-specific history is selected
+	sessionID   string
+	client      openai.Client
+	model       string
+	baseURL     string
+	timeout     time.Duration
+	output      string
+	stream      bool
+	webSearch   bool
 }
 
 // newRootCommand constructs independent command trees. SDK environment defaults
@@ -58,9 +59,14 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 				}
 				opts = append(opts, option.WithBaseURL(app.baseURL))
 			}
+			if cmd.Name() == "serve" && cmd.Parent().Name() == "daemon" {
+				app.timeout = 0
+				opts = append(opts, workerOptions()...)
+			}
 			if app.timeout > 0 {
 				opts = append(opts, option.WithRequestTimeout(app.timeout))
 			}
+			app.historyRoot = app.historyDir
 			if cmd.Flags().Changed("chatgpt") {
 				return app.usePlan(cmd)
 			}
@@ -79,7 +85,7 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	root.PersistentFlags().BoolVarP(&app.temporary, "temporary", "t", false, "Do not save local session history")
 	root.PersistentFlags().StringVar(&app.historyDir, "history-dir", defaultHistoryDir(), "Local session history directory")
 	root.PersistentFlags().StringVar(&app.sessionID, "session", "", "Continue a local session ID, or use new to create one")
-	root.AddCommand(newAuthCommand())
+	root.AddCommand(newAuthCommand(), withPlanFlag(newDaemonCommand(app)))
 	root.AddCommand(withPlanFlag(newDotsCommand(app)))
 	root.AddCommand(withPlanFlag(newResponsesCommand(app)), newChatCommand(app), newImageCommand(app), newAssistantCommand(), withPlanFlag(newSessionsCommand(app)), newDecisionsCommand(app), newAudioCommand(app), newLiveCommand(app), newCodexCommand())
 	return root
