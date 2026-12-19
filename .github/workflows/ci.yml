@@ -45,5 +45,10 @@ jobs:
           go-version-file: go.mod
       - name: Run WebAssembly CLI tests in Node
         run: GOOS=js GOARCH=wasm go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" ./cmd/openai
+      - name: Test browser Dots in an isolated Chrome profile
+        run: |
+          GOOS=js GOARCH=wasm go build -o examples/browser/openai.wasm ./cmd/openai
+          cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" examples/browser/
+          go test -tags=browser -count=1 ./examples/browser
       - name: Build the WASI CLI
         run: GOOS=wasip1 GOARCH=wasm go build -o openai.wasm ./cmd/openai

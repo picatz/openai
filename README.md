@@ -35,6 +35,16 @@ CI runs the command tests in Node with simulated HTTP responses. It also checks 
 
 Hosts with IndexedDB also support `dots create`, `dots list`, `dots inspect` and `dots chat`. Each Dot stores its instructions, prompts, replies and settings in the origin’s `picatz-openai` database. Other scripts on the same origin can read them. Use a trusted, dedicated origin and clear its site data to remove stored history. Private browsing and storage eviction can discard it. A Dot requires its original API endpoint. Concurrent changes reject a stale save and return the unsaved reply with a nonzero exit status. Ordinary one-shot prompts remain stateless.
 
+Run the [browser example](examples/browser/index.html) from a checkout. It starts two workers with simulated replies and verifies that exactly one concurrent save succeeds. It creates a fresh test Dot each time. Serve only the example directory.
+
+```sh
+GOOS=js GOARCH=wasm go build -o examples/browser/openai.wasm ./cmd/openai
+cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" examples/browser/
+python3 -m http.server 8080 --bind 127.0.0.1 --directory examples/browser
+```
+
+Open `http://127.0.0.1:8080/` and select **Run checks**. For automation, run `go test -tags=browser -count=1 ./examples/browser` after building and copying the runtime. Set `CHROME_BIN` if the executable is not named `google-chrome`.
+
 ## Try the CLI offline
 
 Run this from the repository root. On Windows use `picatz-openai.exe` in both commands.
