@@ -120,7 +120,36 @@ openai dots create local --api chat --model your-model
 openai dots chat local 'What can you help me with?'
 ```
 
-Creation and listing are local. Chat uses the saved model and requires the original endpoint via `--base-url` or the environment. Only configure credentials appropriate for that endpoint. Dots use the same streaming APIs as interactive chat. Each successful turn updates `dots/<name>.json` inside the history directory. Protect these files like private transcripts. Names start with a lowercase letter and allow lowercase letters, digits, hyphens and underscores up to 63 characters. No process stays running after you quit.
+Creation and listing are local. Chat uses the saved model and requires the original endpoint via `--base-url` or the environment. Only configure credentials appropriate for that endpoint. Dots use the same streaming APIs as interactive chat. Each successful turn updates `dots/<name>.json` inside the history directory. Protect these files like private transcripts. Names start with a lowercase letter and allow lowercase letters, digits, hyphens and underscores up to 63 characters.
+
+### Background runs
+
+```sh
+openai dots create editor --instructions "Write concise release notes."
+openai dots run editor "Draft notes from these changes..." --then "Check for unsupported claims and revise."
+# Close the terminal. Later, in another shell:
+openai dots runs editor
+openai dots show             # latest run, including each completed reply
+openai dots wait "$id"       # final answer on success, nonzero exit on failure
+openai dots cancel "$id"     # stop a pending or active run
+```
+
+Copy the ID from `dots runs` in a new shell. Both `show` and `wait` default to the latest run. Use `-o json` for scripts. Pipe sensitive input on stdin to keep it out of shell history. Interrupting `wait` leaves the run alone.
+
+Each run makes one to eight model turns, in order, with a combined prompt limit of 1 MiB. Each successful turn updates the Dot before the next prompt. The whole run has a two-minute deadline by default (set `--timeout` up to 24h). Web search requires explicit `--web-search` with Responses. Runs have no shell or local file tools. Requests can incur charges, including requests cancelled after dispatch.
+
+`dots run` starts a detached worker if needed. It processes queued runs one at a time and exits when idle. Use `--queue-only` to skip startup. A worker already running will still pick up the job.
+
+```sh
+openai daemon start          # stay running when idle
+openai daemon status
+openai daemon stop           # interrupt current work, leave queued runs pending
+openai daemon serve --drain  # process pending work in the foreground and exit
+```
+
+Use the same history directory, endpoint, organization and project, or the same `--chatgpt NAME`, across commands. Workers inherit credentials at startup. Stop a persistent worker before changing API keys. Keep the history directory private and trusted. It contains prompts, replies and pending work under `dot-runs/`. Use separate directories for separate API keys.
+
+A worker survives closing the terminal while the machine and user session stay active. After reboot or forced exit, start a worker to process pending jobs. Interrupted runs are never retried automatically. Inspect saved replies and Dot history before resubmitting.
 
 ## Interactive chat and local sessions
 
