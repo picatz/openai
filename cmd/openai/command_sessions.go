@@ -61,17 +61,21 @@ func (app *application) session(api conversation.API) (conversation.Session, *co
 	return session, store, nil
 }
 func (app *application) runTUI(cmd *cobra.Command, api conversation.API) error {
-	in, out, ok := terminalFiles(cmd)
-	if !ok {
-		return fmt.Errorf("interactive chat requires terminal input and output; pass a prompt or pipe text instead")
-	}
 	session, store, err := app.session(api)
 	if err != nil {
 		return err
 	}
+	return app.openTerminalSession(cmd, session, store, false)
+}
+
+func (app *application) openTerminalSession(cmd *cobra.Command, session conversation.Session, store *conversation.Store, pinned bool) error {
+	in, out, ok := terminalFiles(cmd)
+	if !ok {
+		return fmt.Errorf("interactive chat requires terminal input and output; pass a prompt or pipe text instead")
+	}
 	ctx, cancel := context.WithCancel(cmd.Context())
 	defer cancel()
-	err = tui.Run(tui.Config{Context: ctx, Backend: app.backend(), Session: session, Store: store, WebSearch: app.webSearch}, tea.WithInput(in), tea.WithOutput(out), tea.WithoutSignalHandler())
+	err := tui.Run(tui.Config{Pinned: pinned, Context: ctx, Backend: app.backend(), Session: session, Store: store, WebSearch: app.webSearch}, tea.WithInput(in), tea.WithOutput(out), tea.WithoutSignalHandler())
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -133,8 +137,12 @@ func (app *application) runSessionPrompt(cmd *cobra.Command, args []string, api 
 	if err != nil {
 		return err
 	}
+	return app.sendSessionPrompt(cmd, session, store, prompt)
+}
+
+func (app *application) sendSessionPrompt(cmd *cobra.Command, session conversation.Session, store *conversation.Store, prompt string) error {
 	messages := append(append([]conversation.Message(nil), session.Messages...), conversation.Message{Role: "user", Content: prompt})
-	result, err := app.backend().Generate(cmd.Context(), conversation.Request{API: api, Model: session.Model, Messages: messages, ResponsesItems: session.ResponsesItems, WebSearch: app.webSearch}, func(delta string) error {
+	result, err := app.backend().Generate(cmd.Context(), conversation.Request{API: session.API, Model: session.Model, Messages: messages, ResponsesItems: session.ResponsesItems, WebSearch: app.webSearch}, func(delta string) error {
 		if app.stream && app.output == "text" {
 			_, err := io.WriteString(cmd.OutOrStdout(), delta)
 			return err

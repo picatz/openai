@@ -17,10 +17,22 @@ const maxSessionBytes = 8 << 20
 var validID = regexp.MustCompile(`^[0-9A-Za-z]{27}$`)
 var ErrConflict = errors.New("session changed in another process; reload it before saving")
 
-type Store struct{ Dir string }
+var validName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,62}$`)
+
+type Store struct {
+	Dir   string
+	named bool
+}
+
+// NamedStore keeps human-readable IDs separate from generated session IDs.
+func NamedStore(dir string) *Store { return &Store{Dir: dir, named: true} }
 
 func (s Store) path(id string) (string, error) {
-	if !validID.MatchString(id) {
+	if s.named {
+		if !validName.MatchString(id) || !filepath.IsLocal(id+".json") {
+			return "", fmt.Errorf("invalid name %q: use up to 63 lowercase letters, digits, hyphens or underscores starting with a letter", id)
+		}
+	} else if !validID.MatchString(id) {
 		return "", fmt.Errorf("invalid session ID")
 	}
 	return filepath.Join(s.Dir, id+".json"), nil

@@ -19,6 +19,7 @@ import (
 )
 
 type Config struct {
+	Pinned    bool // Keep a named conversation open for the lifetime of this UI.
 	Context   context.Context
 	Backend   conversation.Backend
 	Session   conversation.Session
@@ -333,6 +334,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.input.InsertString("\n")
 			return m, nil
 		case "ctrl+n":
+			if m.cfg.Pinned {
+				m.status = "Quit to switch named conversations"
+				return m, nil
+			}
 			if m.busy || m.dirty || m.saving {
 				m.status = "Finish or cancel the current request and save before starting a new session"
 				return m, nil
@@ -345,6 +350,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refresh(true)
 			return m, nil
 		case "ctrl+o":
+			if m.cfg.Pinned {
+				m.status = "Quit to switch named conversations"
+				return m, nil
+			}
 			if m.cfg.Store == nil {
 				m.status = "Temporary mode: local session history is disabled"
 				return m, nil
@@ -421,7 +430,11 @@ func shortID(id string) string {
 func (m *Model) refresh(bottom bool) {
 	var text strings.Builder
 	if len(m.session.Messages) == 0 && m.pending == "" {
-		text.WriteString("A fresh conversation.\n\nEnter sends · Alt+Enter adds a line\nCtrl+O opens local sessions · Ctrl+N starts a new one\n\nYour API and model stay visible below.\n")
+		if m.cfg.Pinned {
+			text.WriteString("Enter sends · Alt+Enter adds a line\n")
+		} else {
+			text.WriteString("A fresh conversation.\n\nEnter sends · Alt+Enter adds a line\nCtrl+O opens local sessions · Ctrl+N starts a new one\n\nYour API and model stay visible below.\n")
+		}
 	}
 	for _, message := range m.session.Messages {
 		label := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#A6DA95"))
@@ -452,6 +465,9 @@ func (m Model) View() tea.View {
 		mode = "temporary"
 	}
 	meta := fmt.Sprintf("%s · %s · %d tokens", shortID(m.session.ID), mode, m.session.Usage.Total)
+	if m.cfg.Pinned {
+		meta = fmt.Sprintf("Dot · %s · %d tokens", singleLine(m.session.ID), m.session.Usage.Total)
+	}
 	body := m.viewport.View()
 	if m.choosing {
 		lines := []string{"LOCAL SESSIONS · same API and endpoint", ""}
