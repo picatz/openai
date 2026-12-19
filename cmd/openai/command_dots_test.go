@@ -101,3 +101,34 @@ func TestDotProtectsHistory(t *testing.T) {
 		t.Fatal("history changed")
 	}
 }
+
+func TestDotSettingsWithoutHistory(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append([]string{"dots", "--history-dir", dir, "-o", "json"}, args...), "", func(r *http.Request) (*http.Response, error) {
+			return fakeResponse(r, 200, "text/event-stream", "data: "+`{"type":"response.completed","response":`+responseFixture+"}\n\n"), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	run("create", "editor", "--instructions", "private instruction", "--model", "original")
+	run("chat", "editor", "confidential prompt")
+	if out := run("inspect", "editor"); strings.Contains(out, "private") || strings.Contains(out, "confidential") || !strings.Contains(out, `"turns":1`) {
+		t.Fatal(out)
+	}
+	run("create", "copy", "--from", "editor")
+	if out := run("inspect", "copy", "--instructions"); !strings.Contains(out, "private instruction") || !strings.Contains(out, `"model":"original"`) || !strings.Contains(out, `"turns":0`) {
+		t.Fatal(out)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "dots", "copy.json"))
+	if err != nil || strings.Contains(string(data), "confidential") || strings.Contains(string(data), "resp_test") {
+		t.Fatal(string(data), err)
+	}
+	run("create", "blank", "--from", "editor", "--instructions=", "--model", "different")
+	if out := run("inspect", "blank", "--instructions"); strings.Contains(out, "private") || !strings.Contains(out, "different") {
+		t.Fatal(out)
+	}
+}

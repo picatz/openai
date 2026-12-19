@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
-	"unicode"
+	"time"
 
 	"github.com/picatz/openai/internal/conversation"
 	"github.com/spf13/cobra"
@@ -29,7 +29,7 @@ func describeDot(s conversation.Session) dotSummary {
 
 func newDotsCommand(app *application) *cobra.Command {
 	dots := &cobra.Command{Use: "dots", Short: "Keep named conversations with their own instructions and history"}
-	var api, instructions string
+	var api, instructions, from string
 	var store *conversation.Store
 	prepare := func(cmd *cobra.Command, _ []string) error {
 		if app.historyDir == "" {
@@ -47,13 +47,35 @@ func newDotsCommand(app *application) *cobra.Command {
 		Use: "create <name>", Short: "Create a Dot locally without contacting the endpoint", Args: cobra.ExactArgs(1), PreRunE: prepare,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			protocol := conversation.API(api)
+			model := app.model
+			if cmd.Flags().Changed("from") {
+				source, err := store.Load(from)
+				if err != nil {
+					return err
+				}
+				if source.Endpoint != app.endpoint() {
+					return errors.New("source Dot belongs to another endpoint")
+				}
+				if !cmd.Flags().Changed("api") {
+					protocol = source.API
+				}
+				if !cmd.Flags().Changed("model") {
+					model = source.Model
+				}
+				if !cmd.Flags().Changed("instructions") && len(source.Messages) > 0 && source.Messages[0].Role == "system" {
+					instructions = source.Messages[0].Content
+				}
+			}
+			if app.plan && protocol != conversation.Responses {
+				return errors.New("ChatGPT Dots require --api responses")
+			}
 			if protocol != conversation.Responses && protocol != conversation.Chat {
 				return fmt.Errorf("--api must be responses or chat")
 			}
-			if strings.TrimSpace(app.model) == "" {
+			if strings.TrimSpace(model) == "" {
 				return errors.New("model must not be blank")
 			}
-			s := conversation.New(protocol, app.endpoint(), app.model)
+			s := conversation.New(protocol, app.endpoint(), model)
 			s.ID = args[0]
 			if instructions != "" {
 				s.Messages = []conversation.Message{{Role: "system", Content: instructions}}
@@ -71,6 +93,7 @@ func newDotsCommand(app *application) *cobra.Command {
 			return err
 		},
 	}
+	create.Flags().StringVar(&from, "from", "", "Copy settings and instructions from a Dot without its conversation")
 	create.Flags().StringVar(&api, "api", "responses", "API protocol (responses or chat)")
 	create.Flags().StringVar(&instructions, "instructions", "", "System instructions saved with this Dot")
 	list := &cobra.Command{
@@ -87,18 +110,10 @@ func newDotsCommand(app *application) *cobra.Command {
 			if app.output == "json" {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(rows)
 			}
-			printable := func(value string) string {
-				return strings.Map(func(r rune) rune {
-					if unicode.IsPrint(r) {
-						return r
-					}
-					return '�'
-				}, value)
-			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(w, "NAME\tAPI\tMODEL\tENDPOINT")
 			for _, r := range rows {
-				if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", r.Name, r.API, printable(r.Model), printable(r.Endpoint)); err != nil {
+				if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", r.Name, r.API, tableCell(r.Model), tableCell(r.Endpoint)); err != nil {
 					return err
 				}
 			}
@@ -122,7 +137,40 @@ func newDotsCommand(app *application) *cobra.Command {
 			return app.sendSessionPrompt(cmd, s, store, prompt)
 		},
 	}
-	dots.AddCommand(create, list, chat)
+	var reveal bool
+	inspect := &cobra.Command{Use: "inspect <name>", Short: "Inspect settings and usage without revealing conversation text", Args: cobra.ExactArgs(1), PreRunE: prepare,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := store.Load(args[0])
+			if err != nil {
+				return err
+			}
+			info := struct {
+				dotSummary
+				Turns        int                `json:"turns"`
+				Usage        conversation.Usage `json:"usage"`
+				Updated      time.Time          `json:"updated"`
+				Instructions *string            `json:"instructions,omitempty"`
+			}{dotSummary: describeDot(s), Usage: s.Usage, Updated: s.Updated}
+			for _, m := range s.Messages {
+				if m.Role == "assistant" {
+					info.Turns++
+				}
+			}
+			if reveal && len(s.Messages) > 0 && s.Messages[0].Role == "system" {
+				info.Instructions = &s.Messages[0].Content
+			}
+			if app.output == "json" {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(info)
+			}
+			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+			fmt.Fprintf(w, "Name\t%s\nAPI\t%s\nModel\t%s\nEndpoint\t%s\nTurns\t%d\nTokens\t%d\nUpdated\t%s\n", info.Name, info.API, tableCell(info.Model), tableCell(info.Endpoint), info.Turns, info.Usage.Total, info.Updated.Format(time.RFC3339))
+			if info.Instructions != nil {
+				fmt.Fprintf(w, "Instructions\t%q\n", *info.Instructions)
+			}
+			return w.Flush()
+		}}
+	inspect.Flags().BoolVar(&reveal, "instructions", false, "Include the saved system instructions")
+	dots.AddCommand(create, list, chat, inspect)
 	for _, c := range app.runCommands() {
 		c.PreRunE = prepare
 		dots.AddCommand(c)

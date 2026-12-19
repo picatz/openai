@@ -176,6 +176,16 @@ openai dots chat local 'What can you help me with?'
 
 Creation and listing are local. Chat uses the saved model and requires the original endpoint via `--base-url` or the environment. Only configure credentials appropriate for that endpoint. Dots use the same streaming APIs as interactive chat. Each successful turn updates `dots/<name>.json` inside the history directory. Protect these files like private transcripts. Names start with a lowercase letter and allow lowercase letters, digits, hyphens and underscores up to 63 characters.
 
+### Inspect and reuse settings
+
+```sh
+openai dots inspect editor -o json
+openai dots create reviewer --from editor
+openai dots create translator --from editor --instructions "Translate into Spanish."
+```
+
+Inspection shows the endpoint, model, API, turn count, token usage and last update. Add `--instructions` to reveal the system prompt. A new Dot created with `--from` starts with fresh history and usage. It copies only the model, API and instructions, with explicit flags taking precedence. Select the same endpoint as the original.
+
 ### Background runs
 
 ```sh
