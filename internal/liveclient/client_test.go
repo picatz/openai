@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -89,32 +90,35 @@ func finish(t *testing.T, done <-chan outcome) outcome {
 	}
 }
 func TestLiveProtocolAndFinalUsage(t *testing.T) {
-	socket := newFake()
-	var output bytes.Buffer
-	opts := options([]byte{1, 2, 3, 4})
-	opts.Output = nopWriteCloser{&output}
-	done := start(t, t.Context(), socket, opts)
-	select {
-	case data := <-socket.writes:
-		t.Fatalf("sent before started: %s", data)
-	case <-time.After(5 * time.Millisecond):
-	}
-	socket.event(`{"type":"session.started","session":{"id":"live_test"}}`)
-	audio := readWrite(t, socket, "session.input_audio.append")
-	decoded, err := base64.StdEncoding.DecodeString(audio["audio"].(string))
-	if err != nil || !bytes.Equal(decoded[:4], []byte{1, 2, 3, 4}) || len(decoded)%2 != 0 {
-		t.Fatalf("audio=%v err=%v", decoded, err)
-	}
-	socket.event(`{"type":"session.usage.updated","usage":{"seconds":2}}`)
-	socket.event(`{"type":"session.usage.updated","usage":{"seconds":3}}`)
-	socket.event(`{"type":"session.output_audio.delta","delta":"AQIDBA=="}`)
-	socket.event(`{"type":"response.event","event":{"type":"response.completed","response":{"usage":{"total_tokens":7}}}}`)
-	readWrite(t, socket, "session.close")
-	socket.event(`{"type":"session.closed","usage":{"seconds":4},"reason":"close_requested"}`)
-	result := finish(t, done)
-	if result.err != nil || !result.result.Finalized || result.result.VoiceSeconds != 4 || len(result.result.BackendUsage) != 1 || !bytes.Equal(output.Bytes(), []byte{1, 2, 3, 4}) {
-		t.Fatalf("result=%+v err=%v output=%v", result.result, result.err, output.Bytes())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		socket := newFake()
+		var output bytes.Buffer
+		opts := options([]byte{1, 2, 3, 4})
+		opts.Output = nopWriteCloser{&output}
+		done := start(t, t.Context(), socket, opts)
+		synctest.Wait()
+		select {
+		case data := <-socket.writes:
+			t.Fatalf("sent before started: %s", data)
+		default:
+		}
+		socket.event(`{"type":"session.started","session":{"id":"live_test"}}`)
+		audio := readWrite(t, socket, "session.input_audio.append")
+		decoded, err := base64.StdEncoding.DecodeString(audio["audio"].(string))
+		if err != nil || !bytes.Equal(decoded[:4], []byte{1, 2, 3, 4}) || len(decoded)%2 != 0 {
+			t.Fatalf("audio=%v err=%v", decoded, err)
+		}
+		socket.event(`{"type":"session.usage.updated","usage":{"seconds":2}}`)
+		socket.event(`{"type":"session.usage.updated","usage":{"seconds":3}}`)
+		socket.event(`{"type":"session.output_audio.delta","delta":"AQIDBA=="}`)
+		socket.event(`{"type":"response.event","event":{"type":"response.completed","response":{"usage":{"total_tokens":7}}}}`)
+		readWrite(t, socket, "session.close")
+		socket.event(`{"type":"session.closed","usage":{"seconds":4},"reason":"close_requested"}`)
+		result := finish(t, done)
+		if result.err != nil || !result.result.Finalized || result.result.VoiceSeconds != 4 || len(result.result.BackendUsage) != 1 || !bytes.Equal(output.Bytes(), []byte{1, 2, 3, 4}) {
+			t.Fatalf("result=%+v err=%v output=%v", result.result, result.err, output.Bytes())
+		}
+	})
 }
 func TestLiveCancellationStillFinalizes(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
@@ -313,36 +317,38 @@ func TestCancelDuringFinalizationDoesNotBecomeSuccess(t *testing.T) {
 	}
 }
 func TestQueuedMuteStopsInputBeforeEarlierUnmuteAck(t *testing.T) {
-	socket := newFake()
-	commands := make(chan Command, 4)
-	opts := options(bytes.Repeat([]byte{1, 2}, 24000))
-	opts.Controls = commands
-	done := start(t, t.Context(), socket, opts)
-	socket.event(`{"type":"session.started","session":{"id":"live_test"}}`)
-	readWrite(t, socket, "session.input_audio.append")
-	commands <- Unmute
-	unmute := readWrite(t, socket, "session.input_audio.unmute")
-	commands <- Mute
-	// Allow the command loop to observe mute, then drain any earlier queued frame.
-	time.Sleep(5 * time.Millisecond)
-	for len(socket.writes) > 0 {
-		<-socket.writes
-	}
-	audio := readWrite(t, socket, "session.input_audio.append")
-	data, _ := base64.StdEncoding.DecodeString(audio["audio"].(string))
-	for _, b := range data {
-		if b != 0 {
-			t.Fatal("queued mute leaked PCM while waiting for prior ack")
+	synctest.Test(t, func(t *testing.T) {
+		socket := newFake()
+		commands := make(chan Command, 4)
+		opts := options(bytes.Repeat([]byte{1, 2}, 24000))
+		opts.Controls = commands
+		done := start(t, t.Context(), socket, opts)
+		socket.event(`{"type":"session.started","session":{"id":"live_test"}}`)
+		readWrite(t, socket, "session.input_audio.append")
+		commands <- Unmute
+		unmute := readWrite(t, socket, "session.input_audio.unmute")
+		commands <- Mute
+		// Let the command loop process mute before the next frame is due.
+		synctest.Wait()
+		for len(socket.writes) > 0 {
+			<-socket.writes
 		}
-	}
-	socket.event(`{"type":"session.input_audio.unmuted","client_event_id":"` + unmute["event_id"].(string) + `"}`)
-	mute := readWrite(t, socket, "session.input_audio.mute")
-	socket.event(`{"type":"session.input_audio.muted","client_event_id":"` + mute["event_id"].(string) + `"}`)
-	commands <- Close
-	readWrite(t, socket, "session.close")
-	socket.event(`{"type":"session.closed","usage":{"seconds":0.1}}`)
-	result := finish(t, done)
-	if result.err != nil {
-		t.Fatal(result.err)
-	}
+		audio := readWrite(t, socket, "session.input_audio.append")
+		data, _ := base64.StdEncoding.DecodeString(audio["audio"].(string))
+		for _, b := range data {
+			if b != 0 {
+				t.Fatal("queued mute leaked PCM while waiting for prior ack")
+			}
+		}
+		socket.event(`{"type":"session.input_audio.unmuted","client_event_id":"` + unmute["event_id"].(string) + `"}`)
+		mute := readWrite(t, socket, "session.input_audio.mute")
+		socket.event(`{"type":"session.input_audio.muted","client_event_id":"` + mute["event_id"].(string) + `"}`)
+		commands <- Close
+		readWrite(t, socket, "session.close")
+		socket.event(`{"type":"session.closed","usage":{"seconds":0.1}}`)
+		result := finish(t, done)
+		if result.err != nil {
+			t.Fatal(result.err)
+		}
+	})
 }
