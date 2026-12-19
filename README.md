@@ -33,6 +33,18 @@ Use `responses`, `chat` or `decisions` with a prompt argument or stdin. The host
 
 CI runs the command tests in Node with simulated HTTP responses. It also checks compilation for `GOOS=wasip1 GOARCH=wasm`. Standard WASI Preview 1 lacks outbound HTTP. Use native builds for local sessions, Dots, background work, Live, ChatGPT sign-in and Codex.
 
+## API organization inventory
+
+Provide `OPENAI_ADMIN_KEY` through a secret manager for these native, read-only commands. They require the standard API endpoint, refuse redirects and use separate credentials from inference and ChatGPT sign-in. These commands cover API organizations. They do not administer ChatGPT Enterprise workspaces.
+
+```sh
+openai org projects list --include-archived --limit 50
+openai org users list -o json
+openai org users list --after user_123
+```
+
+Each call fetches one page of 1–100 items. In JSON, check `has_more` and pass `last_id` as the next `--after` value. Treat output as private, especially user email addresses. Avoid exporting admin credentials into a long-lived shell or worker.
+
 ## Discover API models
 
 ```sh
