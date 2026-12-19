@@ -44,6 +44,18 @@ go run ./examples/offline ./picatz-openai
 
 The [example](examples/offline/main.go) starts a temporary loopback API, runs diagnostics and model discovery, submits a two-turn Dot and checks the final reply. It uses synthetic credentials and isolated history, prints the commands and JSON result, then cleans up. A successful run exits with code zero. No paid API calls or installed model are required.
 
+## API organization inventory
+
+Provide `OPENAI_ADMIN_KEY` through a secret manager for these native, read-only commands. They require the standard API endpoint, refuse redirects and use separate credentials from inference and ChatGPT sign-in. These commands cover API organizations. They do not administer ChatGPT Enterprise workspaces.
+
+```sh
+openai org projects list --include-archived --limit 50
+openai org users list -o json
+openai org users list --after user_123
+```
+
+Each call fetches one page of 1–100 items. In JSON, check `has_more` and pass `last_id` as the next `--after` value. Treat output as private, especially user email addresses. Avoid exporting admin credentials into a long-lived shell or worker.
+
 ## Discover API models
 
 ```sh
