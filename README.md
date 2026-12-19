@@ -21,6 +21,14 @@ go build -o ./picatz-openai ./cmd/openai
 
 For API commands, set `OPENAI_API_KEY` in your environment. Obtain a key from the [OpenAI platform](https://platform.openai.com/). Requests use your account and may incur API charges. Never commit keys or paste them into bug reports. `openai codex` uses the separately installed Codex CLI's authentication.
 
+## ChatGPT sign-in
+
+Run `openai auth login` and open the short-lived link in a browser on the same computer. Eligible users can grant [ChatGPT plan access](https://developers.openai.com/siwc/token-sharing-open-source/). To keep separate registrations, supply a local label such as `openai auth login work`. The default label is `default`.
+
+`openai auth status -o json` reports local account state and API key presence without contacting a server. It cannot verify current eligibility. `openai auth logout [name]` attempts remote revocation and removes the local tokens, retaining the registration for later sign-in. This leaves standalone Codex and API keys alone.
+
+Credentials are stored unencrypted in `picatz-openai/chatgpt/accounts.json` under the OS user configuration directory, with owner-only permissions on Unix. Protect this file and keep it out of synced folders and source control. Never share sign-in links.
+
 ## Responses
 
 With a terminal attached, `openai` or `openai responses chat` opens the Bubble Tea v2 Responses chat. `openai chat` opens the same interface using Chat Completions. One-shot commands and piped input use plain stdout without terminal control sequences:

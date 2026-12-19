@@ -10,14 +10,18 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.1-0.20250404203927-76690c660834
 	github.com/charmbracelet/x/ansi v0.11.8
 	github.com/cockroachdb/pebble v1.1.5
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/creack/pty v1.1.24
 	github.com/go-git/go-git/v5 v5.19.3
+	github.com/go-jose/go-jose/v4 v4.1.8
+	github.com/gofrs/flock v0.12.1
 	github.com/muesli/cancelreader v0.2.2
 	github.com/openai/openai-go/v3 v3.71.2
 	github.com/picatz/websocket v0.0.0-20261017213033-5569ea215eaf
 	github.com/segmentio/ksuid v1.0.4
 	github.com/shoenig/test v1.12.1
 	github.com/spf13/cobra v1.9.1
+	golang.org/x/oauth2 v0.36.0
 	golang.org/x/sys v0.47.0
 	golang.org/x/term v0.45.0
 )
