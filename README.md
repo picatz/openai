@@ -33,6 +33,17 @@ Use `responses`, `chat` or `decisions` with a prompt argument or stdin. The host
 
 CI runs the command tests in Node with simulated HTTP responses. It also checks compilation for `GOOS=wasip1 GOARCH=wasm`. Standard WASI Preview 1 lacks outbound HTTP. Use native builds for local sessions, Dots, background work, Live, ChatGPT sign-in and Codex.
 
+## Try the CLI offline
+
+Run this from the repository root. On Windows use `picatz-openai.exe` in both commands.
+
+```sh
+go build -o ./picatz-openai ./cmd/openai
+go run ./examples/offline ./picatz-openai
+```
+
+The [example](examples/offline/main.go) starts a temporary loopback API, runs diagnostics and model discovery, submits a two-turn Dot and checks the final reply. It uses synthetic credentials and isolated history, prints the commands and JSON result, then cleans up. A successful run exits with code zero. No paid API calls or installed model are required.
+
 ## API organization inventory
 
 Provide `OPENAI_ADMIN_KEY` through a secret manager for these native, read-only commands. They require the standard API endpoint, refuse redirects and use separate credentials from inference and ChatGPT sign-in. These commands cover API organizations. They do not administer ChatGPT Enterprise workspaces.

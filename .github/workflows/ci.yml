@@ -25,6 +25,8 @@ jobs:
       - run: go vet ./...
       - run: go test -race -count=1 ./...
       - run: go build ./cmd/openai
+      - name: Exercise offline workflow
+        run: go run ./examples/offline ./openai${{ runner.os == 'Windows' && '.exe' || '' }}
   formatting:
     runs-on: ubuntu-latest
     steps:
