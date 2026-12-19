@@ -106,22 +106,9 @@ func newDotsCommand(app *application) *cobra.Command {
 	chat := &cobra.Command{
 		Use: "chat <name> [prompt]", Short: "Resume a Dot interactively, with a prompt, or from stdin", Args: cobra.MinimumNArgs(1), PreRunE: prepare,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := store.Load(args[0])
-			if errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("unknown Dot %q; create it with openai dots create", args[0])
-			}
+			s, err := app.loadDot(cmd, store, args[0])
 			if err != nil {
 				return err
-			}
-			// Never let a history file select where credentials or private turns go.
-			if s.Endpoint != app.endpoint() {
-				return fmt.Errorf("Dot %q belongs to another endpoint; check dots list and select the original --base-url", s.ID)
-			}
-			if cmd.Flags().Changed("model") && s.Model != app.model {
-				return fmt.Errorf("Dot %q uses model %q", s.ID, s.Model)
-			}
-			if app.webSearch && s.API == conversation.Chat {
-				return errors.New("web search requires the Responses API")
 			}
 			if _, _, tty := terminalFiles(cmd); tty && len(args) == 1 && app.output == "text" {
 				return app.openTerminalSession(cmd, s, store, true)
@@ -134,5 +121,33 @@ func newDotsCommand(app *application) *cobra.Command {
 		},
 	}
 	dots.AddCommand(create, list, chat)
+	for _, c := range app.runCommands() {
+		c.PreRunE = prepare
+		dots.AddCommand(c)
+	}
 	return dots
+}
+
+func (app *application) loadDot(cmd *cobra.Command, store *conversation.Store, name string) (conversation.Session, error) {
+	s, err := store.Load(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return conversation.Session{}, fmt.Errorf("unknown Dot %q; create it with openai dots create", name)
+	}
+	if err != nil {
+		return conversation.Session{}, err
+	}
+	// Never let a history file select where credentials or private turns go.
+	if s.Endpoint != app.endpoint() {
+		return conversation.Session{}, fmt.Errorf("Dot %q belongs to another endpoint; check dots list and select the original --base-url", s.ID)
+	}
+	if cmd.Flags().Changed("model") && s.Model != app.model {
+		return conversation.Session{}, fmt.Errorf("Dot %q uses model %q", s.ID, s.Model)
+	}
+	if app.webSearch && s.API == conversation.Chat {
+		return conversation.Session{}, errors.New("web search requires the Responses API")
+	}
+	if app.plan && s.API != conversation.Responses {
+		return conversation.Session{}, errors.New("ChatGPT requires the Responses API")
+	}
+	return s, nil
 }
