@@ -1,5 +1,5 @@
 // Package taskrun defines a deterministic, in-memory task lifecycle for local
-// experiments. It performs no work and is not connected to a CLI or backend.
+// tasks. The persistent Dot queue shares its status vocabulary.
 //
 // States are immutable values. A caller must explicitly start each attempt,
 // supply events, and authorize any retry. Revision checks reject stale commands
