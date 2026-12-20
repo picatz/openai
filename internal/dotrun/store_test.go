@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/picatz/openai/internal/conversation"
-	"github.com/picatz/openai/internal/taskrun"
 )
 
 var job = Job{Dot: "test", Model: "local", API: conversation.Chat, Timeout: time.Minute}
@@ -59,7 +58,7 @@ func TestDrain(t *testing.T) {
 		t.Fatalf("%q %v", got, err)
 	}
 	rows, err := q.List(ctx, "test", 10)
-	if err != nil || len(rows) != 3 || rows[0].ID != c.ID || rows[1].Status != taskrun.Cancelled || rows[2].ID != a.ID || rows[2].Completed != 2 {
+	if err != nil || len(rows) != 3 || rows[0].ID != c.ID || rows[1].Status != Cancelled || rows[2].ID != a.ID || rows[2].Completed != 2 {
 		t.Fatalf("%v %v", rows, err)
 	}
 	if reply, err := q.Reply(rows[2], 2); reply != "b" || err != nil {
@@ -85,7 +84,7 @@ func TestInterruptedNeverReplayed(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := q.Get(t.Context(), r.ID)
-	if err != nil || got.Status != taskrun.Interrupted {
+	if err != nil || got.Status != Interrupted {
 		t.Fatal(got, err)
 	}
 	if _, err := q.Get(t.Context(), "../bad"); err == nil {
@@ -103,19 +102,19 @@ func TestAbort(t *testing.T) {
 			r := submit(t, q, j, "first", "never")
 			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 			defer cancel()
-			want := taskrun.Failed
+			want := Failed
 			err := start(t, q).Serve(ctx, true, func(step context.Context, _ Job, p string) Outcome {
 				if p != "first" {
 					t.Fatal(p)
 				}
 				switch action {
 				case "cancel":
-					want = taskrun.Cancelled
+					want = Cancelled
 					if err := q.Cancel(ctx, r.ID); err != nil {
 						t.Fatal(err)
 					}
 				case "stop":
-					want = taskrun.Interrupted
+					want = Interrupted
 					if err := q.Stop(ctx); err != nil {
 						t.Fatal(err)
 					}

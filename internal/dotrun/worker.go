@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/picatz/openai/internal/filelock"
-	"github.com/picatz/openai/internal/taskrun"
 )
 
 var ErrRunning = errors.New("daemon already running")
@@ -125,7 +124,7 @@ func (w *Worker) Next(ctx context.Context, exitIfIdle bool) (run Run, prompts []
 				}
 				continue
 			}
-			if r.Status != taskrun.Queued {
+			if r.Status != Queued {
 				if err := q.interrupt(&r); err != nil {
 					return err
 				}
@@ -133,13 +132,13 @@ func (w *Worker) Next(ctx context.Context, exitIfIdle bool) (run Run, prompts []
 			}
 			var steps []string
 			if read(filepath.Join(q.dir, id+".input"), &steps, 8<<20) != nil || len(steps) != r.Steps || r.Job.Validate(steps) != nil {
-				if err := q.finish(r, taskrun.Failed, "invalid run input"); err != nil {
+				if err := q.finish(r, Failed, "invalid run input"); err != nil {
 					return err
 				}
 				continue
 			}
 			now := time.Now().UTC()
-			r.Status = taskrun.Running
+			r.Status = Running
 			r.Started = &now
 			run, prompts = r, steps
 			return q.save(r)
@@ -155,7 +154,7 @@ func (w *Worker) Next(ctx context.Context, exitIfIdle bool) (run Run, prompts []
 }
 
 func (q *Queue) interrupt(r *Run) error {
-	r.Status = taskrun.Interrupted
+	r.Status = Interrupted
 	r.Error = "worker exited; check history before resubmitting"
 	now := time.Now().UTC()
 	r.Finished = &now
