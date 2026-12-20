@@ -95,6 +95,13 @@ func TestPlanIsolation(t *testing.T) {
 			t.Fatalf("accepted %v", args)
 		}
 	}
+	if preview := run("dots", "delete", "editor", "--chatgpt", "default"); !strings.Contains(preview, "--if-revision 2") {
+		t.Fatal(preview)
+	}
+	run("dots", "delete", "editor", "--apply", "--if-revision", "2", "--chatgpt", "default")
+	if out := run("dots", "list", "--chatgpt", "default", "-o", "json"); strings.TrimSpace(out) != "[]" {
+		t.Fatal(out)
+	}
 	if calls != 3 {
 		t.Fatalf("unexpected network calls: %d", calls)
 	}
