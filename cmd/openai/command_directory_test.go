@@ -40,3 +40,23 @@ func TestWorkspaceDirectory(t *testing.T) {
 		t.Fatal("accepted invalid group")
 	}
 }
+
+func TestWorkspaceUsage(t *testing.T) {
+	t.Setenv("CHATGPT_ADMIN_KEY", "analytics")
+	for _, user := range []string{"null", `"user-x"`} {
+		out, err := workspaceCall(t, func(r *http.Request) (*http.Response, error) {
+			q := r.URL.Query()
+			if r.Method != "GET" || r.URL.Host != "api.chatgpt.com" || r.URL.Path != "/v1/analytics/workspaces/"+testWorkspace+"/usage" || r.Header.Get("Authorization") != "Bearer analytics" || q.Get("group") != "workspace" || q.Get("page") != "a+b" || q.Get("start_time") != "1767225600" {
+				t.Fatal(r.URL)
+			}
+			return fakeResponse(r, 200, "application/json", `{"has_more":false,"data":[{"user_id":`+user+`,"start_time":1767225600,"end_time":1767312000,"totals":{"chats":1,"messages":2},"clients":[{"client_id":"CODEX_CLI","chats":1,"messages":2}]}]}`), nil
+		}, "usage", "--from", "2026-01-01", "--until", "2026-01-02", "--page", "a+b")
+		if user == "null" {
+			if err != nil || !strings.Contains(out, "CODEX_CLI") {
+				t.Fatal(err, out)
+			}
+		} else if err == nil || out != "" {
+			t.Fatal(err, out)
+		}
+	}
+}

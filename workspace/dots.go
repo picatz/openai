@@ -128,10 +128,13 @@ func (a *Admin) dot(ctx context.Context, id, action string) (Dot, error) {
 }
 
 func (a *Admin) request(ctx context.Context, method, suffix string, out any) error {
+	return a.requestPath(ctx, method, "manage/workspaces/"+a.workspace+"/"+suffix, out)
+}
+func (a *Admin) requestPath(ctx context.Context, method, path string, out any) error {
 	if a.key == "" {
 		return errors.New("missing ChatGPT workspace admin key")
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "https://api.chatgpt.com/v1/manage/workspaces/"+a.workspace+"/"+suffix, nil)
+	req, err := http.NewRequestWithContext(ctx, method, "https://api.chatgpt.com/v1/"+path, nil)
 	if err != nil {
 		return errors.New("invalid workspace request")
 	}
