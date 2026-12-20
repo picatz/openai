@@ -377,6 +377,19 @@ Import creates a fresh ID for a session or requires an unused name for a Dot. Se
 
 To remove a local transcript on native systems, preview with `openai sessions delete ID` or `openai dots delete NAME`. Repeat with `--apply --if-revision N` using the displayed revision. Export first if you want a backup. This does not cancel work, remove separate run logs or delete remote data. Stop any older worker before upgrading.
 
+### Recover older Pebble chat history
+
+Close older clients and back up `~/.openai-cli-chat-pebble-storage-cache`. From a checkout, run the separate read-only exporter with the original trusted API endpoint. It creates a new private directory and never overwrites an existing one.
+
+```sh
+(cd tools/pebble-export && go run . --endpoint https://api.openai.com/v1 --out "$HOME/openai-recovered")
+# Inspect each transcript privately before importing it.
+openai sessions import < "$HOME/openai-recovered/turn-00000001.json"
+```
+
+The old cache did not reliably separate accounts, endpoints or conversations. Each file contains a single saved text turn with its model. Check which turns belong to the selected endpoint before using them. Keep the original cache until you have verified the results. An interrupted export can leave a partial directory. Choose a fresh destination to retry.
+
+
 ## Codex
 
 Run a foreground turn with a separately installed and authenticated [Codex CLI](https://github.com/openai/codex):
