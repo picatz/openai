@@ -22,6 +22,7 @@ func (app *application) runCommands() []*cobra.Command {
 	var follow []string
 	var queueOnly, dryRun bool
 	var revision int
+	var created string
 	submit := &cobra.Command{Use: "run <name> [prompt]", Short: "Queue a background conversation and print its run ID", Args: cobra.MinimumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		if app.stream {
 			return errors.New("background runs cannot stream to the terminal")
@@ -29,6 +30,9 @@ func (app *application) runCommands() []*cobra.Command {
 		s, err := app.loadDot(cmd, conversation.NamedStore(filepath.Join(app.historyDir, "dots")), args[0])
 		if err != nil {
 			return err
+		}
+		if cmd.Flags().Changed("if-created") && created != s.Created.UTC().Format(time.RFC3339Nano) {
+			return errors.New("Dot creation time does not match; preview the run again")
 		}
 		if cmd.Flags().Changed("if-revision") && (revision < 1 || revision != s.Revision) {
 			return errors.New("Dot revision does not match; preview the run again")
@@ -70,6 +74,7 @@ func (app *application) runCommands() []*cobra.Command {
 		return errors.Join(err, launchErr)
 	}}
 	submit.Flags().BoolVar(&dryRun, "dry-run", false, "Preview destination, history and tools without sending or queuing work")
+	submit.Flags().StringVar(&created, "if-created", "", "Require the Dot creation timestamp from --dry-run")
 	submit.Flags().IntVar(&revision, "if-revision", 0, "Require the reviewed starting revision before dispatch")
 	submit.Flags().StringArrayVar(&follow, "then", nil, "Follow-up prompt after a successful turn (repeat up to 7 times)")
 	submit.Flags().BoolVar(&queueOnly, "queue-only", false, "Skip worker startup (an active daemon still processes this run)")
@@ -245,6 +250,6 @@ func (app *application) previewRun(cmd *cobra.Command, job dotrun.Job, revision,
 	if queueOnly {
 		mode = "enqueue only (an active worker can dispatch)"
 	}
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Preview only — %s (revision %d)\nEndpoint  %s\nAPI       %s / %s\nInput     Dot history (%d saved messages) and %d prompt(s)\nTools     provider: %s, local: none\nTimeout   %s for the run\nDispatch  %s\n", job.Dot, revision, tableCell(preview.Endpoint), job.API, tableCell(job.Model), messages, steps, search, job.Timeout, mode)
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Preview only — %s (revision %d)\nReview    --if-revision %d --if-created %s\nEndpoint  %s\nAPI       %s / %s\nInput     Dot history (%d saved messages) and %d prompt(s)\nTools     provider: %s, local: none\nTimeout   %s for the run\nDispatch  %s\n", job.Dot, revision, revision, job.DotCreated.UTC().Format(time.RFC3339Nano), tableCell(preview.Endpoint), job.API, tableCell(job.Model), messages, steps, search, job.Timeout, mode)
 	return err
 }
