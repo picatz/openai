@@ -25,7 +25,7 @@ func (app *application) usePlan(cmd *cobra.Command) error {
 	// Only commands that start a new conversation need a model selection.
 	// Dots remember their own model and listing history works offline.
 	switch {
-	case cmd.Parent().Name() == "responses" && (cmd.Name() == "get" || cmd.Name() == "delete" || cmd.Name() == "submit" || cmd.Name() == "cancel"):
+	case cmd.Parent().Name() == "responses" && (cmd.Name() == "get" || cmd.Name() == "delete" || cmd.Name() == "submit" || cmd.Name() == "cancel" || cmd.Name() == "wait"):
 		return errors.New("ChatGPT plans support Responses creation only")
 	case cmd.Flags().Lookup("api") != nil:
 		if api, _ := cmd.Flags().GetString("api"); api != "responses" {

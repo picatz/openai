@@ -287,9 +287,12 @@ Use [background mode](https://developers.openai.com/api/docs/guides/background) 
 ```sh
 id=$(openai responses submit 'Review this schedule for conflicts')
 openai responses get "$id" -o json
+openai responses wait "$id" --wait-timeout 30m
 # If you want to stop a pending request
 openai responses cancel "$id"
 ```
+
+`responses wait` polls with increasing delays up to ten seconds. Interrupting it leaves the request running. JSON mode prints the terminal response even for failed, incomplete or cancelled work and exits nonzero for those states. In Go, `hosted.Wait(ctx, &client.Responses, id)` returns the terminal response for the caller to inspect.
 
 Submission returns the ID on acceptance. Use `-o json` for the full response. Check `.status` while polling, with a delay between requests. `queued` and `in_progress` are pending. Cancellation can race completion and charges may still apply. Background mode temporarily retains request and response data even with the CLI's `store: false`. Retrieve the result promptly.
 

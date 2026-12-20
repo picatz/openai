@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 func TestBackgroundResponse(t *testing.T) {
@@ -49,5 +51,24 @@ func TestBackgroundResponse(t *testing.T) {
 		if err == nil {
 			t.Fatal(args)
 		}
+	}
+}
+
+func TestHostedWait(t *testing.T) {
+	for _, status := range []string{"completed", "failed", "incomplete", "cancelled"} {
+		synctest.Test(t, func(t *testing.T) {
+			calls := 0
+			out, _, err := executeTest(t, []string{"responses", "wait", "resp_x", "-o", "json"}, "", func(r *http.Request) (*http.Response, error) {
+				if r.Method != "GET" || r.URL.Path != "/v1/responses/resp_x" {
+					t.Fatal(r.URL)
+				}
+				st := []string{"queued", "in_progress", status}[calls]
+				calls++
+				return fakeResponse(r, 200, "application/json", `{"id":"resp_x","status":"`+st+`"}`), nil
+			})
+			if calls != 3 || !strings.Contains(out, status) || (err == nil) != (status == "completed") {
+				t.Fatal(out, err)
+			}
+		})
 	}
 }
