@@ -466,9 +466,12 @@ The default is `gpt-6-luna`, the model currently documented for the public beta.
 Pipe one text input to `decisions batch`. The [question file](examples/decisions/questions.json) specifies a model and a mix of predicate, choice and score questions. An explicit `--model` overrides the file.
 
 ```sh
+openai decisions validate examples/decisions/questions.json
 printf '%s' 'I was charged twice' |
   openai decisions batch --questions examples/decisions/questions.json -o json
 ```
+
+`decisions validate` checks the question format locally, without contacting a model. Omit the file to read stdin. Use `-o json` for a count on success. Invalid input exits nonzero. To generate questions in a pipeline, use `openai decisions batch --questions - 'example input'`. For sensitive input, keep the questions in a file and pipe the input as shown above.
 
 Match answers by name and handle refusals. In Go, use [decisions.DecodeBatch](decisions/batch.go) and pass `batch.Request(text)` to [decisions.Create](decisions/decisions.go) with your configured SDK client.
 

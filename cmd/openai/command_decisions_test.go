@@ -124,3 +124,43 @@ func TestDecisionsBatch(t *testing.T) {
 		}
 	}
 }
+
+func TestDecisionValidationOffline(t *testing.T) {
+	t.Setenv("OPENAI_BASE_URL", "broken")
+	t.Setenv("OPENAI_MODEL", "")
+	const batch = `{"model":"demo","questions":[{"name":"private","type":"predicate","instructions":"secret"}]}`
+	never := func(*http.Request) (*http.Response, error) { t.Fatal("unexpected network"); return nil, nil }
+	for _, input := range []string{batch, batch + batch, strings.Repeat(" ", 65537), strings.Replace(batch, "predicate", "unknown", 1)} {
+		out, _, err := executeTest(t, []string{"decisions", "validate", "-o", "json"}, input, never)
+		if input == batch {
+			if err != nil || strings.TrimSpace(out) != `{"questions":1,"valid":true}` {
+				t.Fatal(out, err)
+			}
+		} else if err == nil || out != "" {
+			t.Fatal("expected rejection without output")
+		}
+	}
+	if out, _, err := executeTest(t, []string{"decisions", "validate", "--model", "ignored"}, batch, never); err == nil || out != "" {
+		t.Fatal("ignored model flag")
+	}
+}
+
+func TestDecisionQuestionsFromStdin(t *testing.T) {
+	const batch = `{"model":"demo","questions":[{"name":"check","type":"predicate","instructions":"test"}]}`
+	args := []string{"decisions", "batch", "--questions", "-"}
+	for _, extra := range [][]string{nil, {"-"}} {
+		if _, _, err := executeTest(t, append(args, extra...), batch, func(*http.Request) (*http.Response, error) { t.Fatal("unexpected network"); return nil, nil }); err == nil || !strings.Contains(err.Error(), "input as an argument") {
+			t.Fatal(err)
+		}
+	}
+	out, _, err := executeTest(t, append(args, "evidence"), batch, func(r *http.Request) (*http.Response, error) {
+		var req decisions.Request
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Input != "evidence" || req.Model != "demo" || len(req.Questions) != 1 {
+			t.Fatal(req, err)
+		}
+		return fakeResponse(r, 200, "application/json", `{"answers":[{"type":"predicate","name":"check","probability":0.75}]}`), nil
+	})
+	if err != nil || !strings.Contains(out, "0.750000") {
+		t.Fatal(out, err)
+	}
+}
