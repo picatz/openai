@@ -117,3 +117,18 @@ type Invite struct {
 func (a *Admin) ListInvites(ctx context.Context, limit int, next string) (DirectoryPage[Invite], error) {
 	return directory(ctx, a, "invites", limit, next, func(v Invite) bool { return v.ID != "" && v.Status != "" && v.Email != "" })
 }
+
+// ServiceAccount holds identity and activation state only.
+type ServiceAccount struct {
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspace_id"`
+	Name        string `json:"name"`
+	Enabled     *bool  `json:"enabled"`
+}
+
+// ListServiceAccounts reads an inventory page without fetching credentials.
+func (a *Admin) ListServiceAccounts(ctx context.Context, limit int, next string) (DirectoryPage[ServiceAccount], error) {
+	return directory(ctx, a, "service-accounts", limit, next, func(s ServiceAccount) bool {
+		return s.ID != "" && strings.EqualFold(s.WorkspaceID, a.workspace) && s.Enabled != nil
+	})
+}

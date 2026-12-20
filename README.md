@@ -85,9 +85,12 @@ Use the same workspace UUID and a dedicated ChatGPT admin key with `chatgpt.ente
 ```sh
 openai workspace users list -o json
 openai workspace invites list -o json
+openai workspace service-accounts list -o json
 openai workspace groups list
 openai workspace groups members "$group_id"
 ```
+
+Service account inventory requires `chatgpt.enterprise.service_account.read` and only requests identity and activation metadata.
 
 Workspace invitations require `chatgpt.enterprise.invite.read`. The eventually consistent list covers pending, expired and attributable accepted invitations.
 
