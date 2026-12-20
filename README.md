@@ -188,7 +188,7 @@ openai dots create editor --chatgpt default --model MODEL --instructions 'Edit f
 openai dots chat editor --chatgpt default
 ```
 
-`--chatgpt NAME` uses [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference/) for streaming Responses with server storage disabled. It never falls back to an API key. Each registration has separate local history. Include the flag when listing or resuming its Dots and sessions. Omit it to keep using the usual API credentials. Custom endpoints, legacy mode, Chat Completions, Live, Decisions, image and audio commands are outside this flow. Codex keeps its own sign-in.
+`--chatgpt NAME` uses [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference/) for streaming Responses with server storage disabled. It never falls back to an API key. Each registration has separate local history. Include the flag when listing or resuming its Dots and sessions. Omit it to keep using the usual API credentials. Custom endpoints, Chat Completions, Live, Decisions, image and audio commands are outside this flow. Codex keeps its own sign-in.
 
 Credentials are stored unencrypted in `picatz-openai/chatgpt/accounts.json` under the OS user configuration directory, with owner-only permissions on Unix. Protect this file and keep it out of synced folders and source control. Never share sign-in links.
 
@@ -220,7 +220,7 @@ openai responses delete resp_123
 
 `--stream` prints text deltas as they arrive. With `--output json`, it emits one complete API response after successful completion, including usage and response ID. Failures go to stderr with a nonzero exit code; canceled commands exit with code 130. A truncated, failed, or incomplete stream is an error, even if partial text has already reached stdout.
 
-One-shot creation sets `store: false`. Retrieval/deletion requires an existing response stored by another request. Web search is off by default for one-shot requests; add `--web-search` to enable it. The new interactive Responses chat also uses `store: false`, keeps native output items for same-endpoint replay, and only enables web search when requested. `--legacy` retains the previous temporary server-storage and web-search behavior and attempts bounded deletion on exit.
+One-shot creation sets `store: false`. Retrieval/deletion requires an existing response stored by another request. Web search is off by default for one-shot requests; add `--web-search` to enable it. The new interactive Responses chat also uses `store: false`, keeps native output items for same-endpoint replay, and only enables web search when requested.
 
 **Migration:** `responses get` now retrieves a response by ID. To generate a response from a prompt, replace the old `responses get 'prompt'` form with `responses create 'prompt'`. The removed Assistants commands have been deprecated in favor of Responses.
 
@@ -237,11 +237,7 @@ HTTP API commands use the SDK client configuration below. Live uses a separate W
 
 Flags take precedence over environment variables. The image command has its own image-model flag. `--help` and shell completion do not require credentials.
 
-### Legacy Chat Completions and local models
-
-`openai chat --legacy` keeps the previous Chat Completions terminal and Pebble history format. Add `--temporary` for its memory-only history. Existing history at `~/.openai-cli-chat-pebble-storage-cache` is preserved; no migration or automatic deletion is performed.
-
-In the legacy terminal, `system: Talk like a pirate.` replaces the first system instruction while keeping previous turns. Enter `system:` alone to clear the instruction. Models can still follow examples in earlier replies. Start `openai chat --legacy --temporary` for a fresh conversation without changing saved history.
+### Chat Completions and local models
 
 An OpenAI-compatible Chat Completions server can be selected with:
 
@@ -249,7 +245,7 @@ An OpenAI-compatible Chat Completions server can be selected with:
 OPENAI_MODEL='your-local-model' OPENAI_BASE_URL='http://localhost:11434/v1/' openai chat
 ```
 
-Responses support depends on the chosen server. Both `openai chat 'prompt'` and `openai responses create 'prompt'` accept piped input, text/JSON output, and streaming. There is no automatic fallback or translation between the two APIs. Chat `--stream --output json` emits a normalized `{id,text,usage}` result; nonstream JSON preserves the full API response. Tool calls in the text-only Chat interface are rejected explicitly. The legacy terminal retains its existing output behavior.
+Responses support depends on the chosen server. Both `openai chat 'prompt'` and `openai responses create 'prompt'` accept piped input, text/JSON output, and streaming. There is no automatic fallback or translation between the two APIs. Chat `--stream --output json` emits a normalized `{id,text,usage}` result; nonstream JSON preserves the full API response. Tool calls in the text-only Chat interface are rejected explicitly.
 
 ## Images
 
@@ -345,7 +341,7 @@ The responsive Bubble Tea v2 UI has a multiline composer, scrollback, request st
 - Ctrl+O selects a saved session for the same API and endpoint; Ctrl+N starts a new one
 - Ctrl+S retries a failed history save; Ctrl+Q quits (asks again before discarding an unsaved reply)
 
-The UI saves successful turns locally under the OS configuration directory (`openai/sessions`). Use `--history-dir` to choose another directory or `--temporary` to disable saving. Files are created with owner-only permissions on Unix. Session history contains prompts and replies, so protect it as private data. The previous Pebble history is untouched and remains accessible with `openai chat --legacy`.
+The UI saves successful turns locally under the OS configuration directory (`openai/sessions`). Use `--history-dir` to choose another directory or `--temporary` to disable saving. Files are created with owner-only permissions on Unix. Session history contains prompts and replies, so protect it as private data.
 
 Responses sessions retain the full native output items, including unknown fields and encrypted reasoning when supplied, rather than rebuilding history from display text. Sessions are bound to their API and endpoint; the CLI refuses to send an existing session to another endpoint. No credentials are stored with sessions. A failed/canceled request does not append to saved history. Atomic writes and revision checks prevent silently overwriting another process's changes.
 
@@ -360,8 +356,6 @@ openai sessions show SESSION_ID --output json
 ```
 
 Text mode prints the saved session ID on stderr. Session mode JSON emits `{session_id,response_id,text,usage,saved}`. Resume with the original model, API command, and base URL. Only successful responses are committed; save failures report an error and leave the reply available in output/the UI. Provider support for native item replay varies; unsupported features surface as API errors, without silently stripping state or switching providers.
-
-`--legacy` preserves the former terminal commands, including file/URL/clipboard expansion and Codex delegation. Those shortcuts are not automatically interpreted by the new text-focused UI.
 
 ### Move a transcript
 
@@ -502,8 +496,6 @@ Control/transcript/backend events are logged only when `--event-log events.jsonl
 Tests cover synthetic PCM, protocol ordering, acknowledged mute/unmute, cancellation/backpressure, final-usage collection, truncation/timeouts, and loopback WebSocket/auth/redirect contracts. Real GPT-Live service behavior, audio quality, microphone access, and playback are untested. See [GPT-Live WebSockets](https://developers.openai.com/api/docs/guides/voice-websockets?api=live) and [session lifecycle](https://developers.openai.com/api/docs/guides/live-conversations).
 
 ### Interactive Codex workspace
-
-The legacy Responses terminal (`openai --legacy`) runs `@codex <prompt>` in read-only mode using the installed Codex model configuration. Use `openai codex exec --model MODEL 'prompt'` for an explicit override.
 
 Run `openai codex tui --cd ./project` in a terminal to open a fresh thread using
 the separately installed Codex app-server. Enter sends a prompt, Alt+Enter or

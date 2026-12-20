@@ -40,8 +40,8 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 			if cmd == cmd.Root() && len(args) > 0 && args[0] == "workflow" && cmd.ArgsLenAtDash() != 0 {
 				return fmt.Errorf("workflow was removed; use tools, computer or decisions directly")
 			}
-			if app.legacy && app.sessionID != "" {
-				return fmt.Errorf("--session is not supported with --legacy")
+			if app.legacy && cmd.Name() != "live" {
+				return fmt.Errorf("--legacy was retired; use chat or responses and see tools/pebble-export for history recovery")
 			}
 			if app.temporary && app.sessionID != "" {
 				return fmt.Errorf("--temporary and --session cannot be combined")

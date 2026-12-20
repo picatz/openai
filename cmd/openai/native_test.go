@@ -6,15 +6,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"net/http"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
 )
 
 func TestMain(m *testing.M) {
@@ -32,12 +28,9 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	if os.Getenv("OPENAI_CLI_PTY_HELPER") == "1" {
-		os.Args = []string{"openai", "--legacy"}
-		if os.Getenv("OPENAI_CLI_PTY_MODE") == "tui" {
-			os.Args = []string{"openai", "--temporary"}
-		}
+		os.Args = []string{"openai", "--temporary"}
 		if os.Getenv("OPENAI_CLI_PTY_MODE") == "chat" {
-			os.Args = append(os.Args, "chat", "--temporary")
+			os.Args = append(os.Args, "chat")
 		}
 		main()
 	}
@@ -87,25 +80,11 @@ func TestProcessExitCodes(t *testing.T) {
 	}
 }
 
-func TestCleanupAfterCancellation(t *testing.T) {
-	var paths []string
-	client := openai.NewClient(option.WithAPIKey("synthetic-key"), option.WithHTTPClient(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if r.Context().Err() != nil {
-			t.Error("cleanup inherited cancellation")
+func TestLegacyRetired(t *testing.T) {
+	for _, args := range [][]string{{"--legacy"}, {"chat", "--legacy", "secret"}, {"responses", "create", "--legacy", "secret"}} {
+		out, _, err := executeTest(t, args, "", nil)
+		if err == nil || !strings.Contains(err.Error(), "--legacy was retired") || out != "" {
+			t.Fatalf("%v: %q %v", args, out, err)
 		}
-		if r.Method != "DELETE" {
-			t.Errorf("method=%s", r.Method)
-		}
-		paths = append(paths, r.URL.Path)
-		if strings.HasSuffix(r.URL.Path, "first") {
-			return fakeResponse(r, 500, "application/json", `{"error":{"message":"synthetic failure"}}`), nil
-		}
-		return fakeResponse(r, 204, "application/json", ""), nil
-	})}))
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	err := cleanupResponses(ctx, &client, []string{"first", "second"})
-	if err == nil || !strings.Contains(err.Error(), "first") || len(paths) != 2 {
-		t.Fatalf("paths=%v err=%v", paths, err)
 	}
 }
