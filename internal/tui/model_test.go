@@ -231,7 +231,7 @@ func TestPickerTitlesAndStatusAreOneLine(t *testing.T) {
 	m.selected = 1
 	m.status = "Ready\nmalicious status\nline"
 	view := ansi.Strip(m.View().Content)
-	if !strings.Contains(view, "visible second") || !strings.Contains(view, "Enter send") || !strings.Contains(view, "Ready malicious status line") {
+	if !strings.Contains(view, "visible second") || !strings.Contains(view, "Enter open") || !strings.Contains(view, "Ready malicious status line") {
 		t.Fatalf("picker overflow:\n%s", view)
 	}
 }
@@ -296,5 +296,35 @@ func TestPinnedConversation(t *testing.T) {
 	}
 	if !strings.Contains(m.View().Content, "editor") {
 		t.Fatal("missing name")
+	}
+}
+
+func TestFilterAndDraftIsolation(t *testing.T) {
+	m := testModel()
+	m.cfg.Store = &conversation.Store{Dir: t.TempDir()}
+	before := m.session.ID
+	m.input.SetValue("private")
+	for _, key := range []rune{'n', 'o', 'q'} {
+		var cmd tea.Cmd
+		m, cmd = update(m, ctrl(key))
+		if cmd != nil || m.choosing || m.input.Value() != "private" || m.session.ID != before {
+			t.Fatal("lost draft")
+		}
+	}
+	m, _ = update(m, ctrl('c'))
+	m, _ = update(m, ctrl('o'))
+	m, _ = update(m, tea.PasteMsg{Content: "東京"})
+	other := conversation.New(m.session.API, m.session.Endpoint, "東京")
+	m, _ = update(m, sessionsMsg{generation: m.pickerGeneration, sessions: []conversation.Session{m.session, other}})
+	if len(m.sessions) != 1 || m.input.Value() != "" {
+		t.Fatal("filter leaked into draft")
+	}
+	m, _ = update(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
+	if m.filter != "東" {
+		t.Fatal(m.filter)
+	}
+	m, _ = update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.session.ID != other.ID || m.filter != "" || m.candidates != nil || m.choosing {
+		t.Fatal("selection")
 	}
 }

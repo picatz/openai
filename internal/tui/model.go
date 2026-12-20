@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textarea"
@@ -28,6 +29,9 @@ type Config struct {
 }
 
 type Model struct {
+	candidates                                 []conversation.Session
+	filter                                     string
+	filtering                                  bool
 	pickerGeneration                           int
 	initCmd                                    tea.Cmd
 	cfg                                        Config
@@ -247,18 +251,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = "Read history: " + msg.err.Error()
 			return m, nil
 		}
-		m.sessions = nil
+		m.candidates = nil
 		for _, s := range msg.sessions {
 			if s.API == m.session.API && s.Endpoint == m.session.Endpoint {
-				m.sessions = append(m.sessions, s)
+				m.candidates = append(m.candidates, s)
 			}
 		}
-		m.selected = 0
+		m.filterSessions()
 		m.status = "Choose a session · Enter opens · Esc returns"
 		if msg.err != nil {
 			m.status = msg.err.Error()
 		}
 		return m, nil
+	case tea.PasteMsg:
+		m.confirmQuit = false
+		if m.choosing {
+			m.addFilter(msg.Content)
+			return m, nil
+		}
 	case tea.KeyPressMsg:
 		key := msg.String()
 		if key != "ctrl+q" {
@@ -268,6 +278,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "ctrl+q":
 			if m.saving {
 				m.status = "Waiting for history to finish saving"
+				return m, nil
+			}
+			if m.input.Value() != "" && !m.confirmQuit && !m.dirty {
+				m.confirmQuit = true
+				m.status = "Unsent draft · Ctrl+Q again discards it and quits"
 				return m, nil
 			}
 			if m.dirty && !m.confirmQuit {
@@ -289,11 +304,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if m.choosing {
-				m.choosing = false
+				m.closePicker()
 				return m, nil
 			}
 			if m.input.Value() != "" {
 				m.input.SetValue("")
+				m.pending, m.partial = "", ""
+				m.refresh(false)
 				m.status = "Draft cleared"
 				return m, nil
 			}
@@ -309,29 +326,36 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.choosing {
-			switch key {
-			case "esc", "ctrl+o":
-				m.choosing = false
-				m.status = "Ready"
-			case "up", "k":
-				if m.selected > 0 {
-					m.selected--
-				}
-			case "down", "j":
-				if m.selected < len(m.sessions)-1 {
+			switch {
+			case key == "esc" || key == "ctrl+o":
+				m.closePicker()
+			case key == "up" || !m.filtering && key == "k":
+				m.selected = max(0, m.selected-1)
+			case key == "down" || !m.filtering && key == "j":
+				if m.selected+1 < len(m.sessions) {
 					m.selected++
 				}
-			case "enter":
+			case key == "enter":
 				if len(m.sessions) > 0 {
 					m.session = m.sessions[m.selected].Clone()
-					m.choosing = false
-					m.pending = ""
-					m.partial = ""
-					m.input.SetValue("")
+					m.closePicker()
+					m.pending, m.partial = "", ""
 					m.status = "Opened local session"
 					m.refresh(true)
 				}
+			case key == "backspace":
+				_, n := utf8.DecodeLastRuneInString(m.filter)
+				m.filter = m.filter[:len(m.filter)-n]
+				m.filterSessions()
+			case key == "/" && !m.filtering:
+				m.filtering = true
+			case msg.Text != "":
+				m.addFilter(msg.Text)
 			}
+			return m, nil
+		}
+		if (key == "ctrl+n" || key == "ctrl+o") && m.input.Value() != "" {
+			m.status = "Send the draft or clear it with Ctrl+C before switching"
 			return m, nil
 		}
 		switch key {
@@ -477,9 +501,13 @@ func (m Model) View() tea.View {
 	}
 	body := m.viewport.View()
 	if m.choosing {
-		lines := []string{"LOCAL SESSIONS · same API and endpoint", ""}
+		title := "LOCAL SESSIONS · same API and endpoint"
+		if m.filtering {
+			title = "Filter · " + m.filter
+		}
+		lines := []string{ansi.Truncate(title, m.width-4, "…"), ""}
 		if len(m.sessions) == 0 {
-			lines = append(lines, "No saved sessions for this API and endpoint")
+			lines = append(lines, "No matching sessions")
 		}
 		height := max(1, m.viewport.Height()-3)
 		start := max(0, m.selected-height+1)
@@ -496,7 +524,11 @@ func (m Model) View() tea.View {
 	if m.busy {
 		status = m.spinner.View() + " " + status + " · " + time.Since(m.started).Round(time.Second).String()
 	}
-	parts := []string{ansi.Truncate(header, m.width-4, "…"), dim.Render(ansi.Truncate(meta, m.width-4, "…")), "", body, dim.Render(strings.Repeat("─", m.width-4)), m.input.View(), ansi.Truncate(status, m.width-4, "…"), dim.Render(ansi.Truncate("Enter send · Alt+Enter newline · PgUp scroll · Ctrl+C cancel · Ctrl+Q quit", m.width-4, "…"))}
+	hint := "Enter send · Alt+Enter newline · PgUp scroll · Ctrl+C cancel · Ctrl+Q quit"
+	if m.choosing {
+		hint = "↑/↓ select · / filter · Enter open · Esc back"
+	}
+	parts := []string{ansi.Truncate(header, m.width-4, "…"), dim.Render(ansi.Truncate(meta, m.width-4, "…")), "", body, dim.Render(strings.Repeat("─", m.width-4)), m.input.View(), ansi.Truncate(status, m.width-4, "…"), dim.Render(ansi.Truncate(hint, m.width-4, "…"))}
 	content := lipgloss.NewStyle().Padding(0, 2).Render(strings.Join(parts, "\n"))
 	// Constrain every frame, including narrow sizes and hostile/long server text.
 	lines := strings.Split(content, "\n")
@@ -513,3 +545,33 @@ func (m Model) View() tea.View {
 }
 
 func singleLine(s string) string { return strings.Join(strings.Fields(safeText(s)), " ") }
+
+func (m *Model) closePicker() {
+	m.choosing, m.filtering = false, false
+	m.sessions, m.candidates = nil, nil
+	m.filter, m.status = "", "Ready"
+}
+func (m *Model) addFilter(text string) {
+	m.filtering = true
+	for _, r := range safeText(text) {
+		if r == '\n' || r == '\t' {
+			r = ' '
+		}
+		if len(m.filter)+utf8.RuneLen(r) > 256 {
+			break
+		}
+		m.filter += string(r)
+	}
+	m.filterSessions()
+}
+
+func (m *Model) filterSessions() {
+	query := strings.ToLower(m.filter)
+	m.sessions = nil
+	m.selected = 0
+	for _, s := range m.candidates {
+		if query == "" || strings.Contains(strings.ToLower(s.Title()+" "+s.Model+" "+s.ID), query) {
+			m.sessions = append(m.sessions, s)
+		}
+	}
+}

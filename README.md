@@ -529,8 +529,8 @@ The responsive Bubble Tea v2 UI has a multiline composer, scrollback, request st
 - Enter sends; Alt+Enter, Shift+Enter, or Ctrl+J adds a line
 - PgUp/PgDown scroll; Ctrl+Home/Ctrl+End jump to the beginning/end
 - Ctrl+C cancels the current request and restores its draft; when idle it clears the draft or exits
-- Ctrl+O selects a saved session for the same API and endpoint; Ctrl+N starts a new one
-- Ctrl+S retries a failed history save; Ctrl+Q quits (asks again before discarding an unsaved reply)
+- Ctrl+O opens sessions for the same API and endpoint. Press / to filter by title, model or ID, then use the arrows and Enter. Esc returns. Ctrl+N starts a new session. Send or clear an existing draft before switching.
+- Ctrl+S retries a failed history save; Ctrl+Q quits (asks again before discarding a draft or an unsaved reply)
 
 The UI saves successful turns locally under the OS configuration directory (`openai/sessions`). Use `--history-dir` to choose another directory or `--temporary` to disable saving. Files are created with owner-only permissions on Unix. Session history contains prompts and replies, so protect it as private data.
 
