@@ -90,6 +90,7 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	root.AddCommand(newVersionCommand(build))
 	root.AddCommand(newModelsCommand(app), newRemoteFilesCommand(app), newBatchesCommand(app), newToolsCommand())
 	app.addCommands(root)
+ organizeHelp(root)
 	return root
 }
 
