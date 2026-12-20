@@ -14,6 +14,7 @@ func TestWorkspaceDirectory(t *testing.T) {
 		args             []string
 		path, body, want string
 	}{
+		{[]string{"service-accounts", "list"}, "service-accounts?cursor=a%2Bb&limit=20", `{"data":[{"id":"user-test","workspace_id":"` + testWorkspace + `","name":null,"enabled":false}],"has_more":false}`, `"enabled":false`},
 		{[]string{"invites", "list"}, "invites?after=a%2Bb&limit=20", `{"data":[{"id":"i","email":"a@example.org","status":"pending"}],"last_id":"i","has_more":true}`, `"next":"i"`},
 		{[]string{"users", "list"}, "users?after=a%2Bb&limit=20", `{"data":[{"id":"u","role":"owner"}],"last_id":"u","has_more":true}`, `"next":"u"`},
 		{[]string{"groups", "list"}, "groups?cursor=a%2Bb&limit=20", `{"data":[{"id":"g","workspace_id":"` + testWorkspace + `","name":"Team"}],"cursor":"next-page","last_id":"g","has_more":true}`, `"next":"next-page"`},
