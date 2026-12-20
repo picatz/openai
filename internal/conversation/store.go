@@ -11,6 +11,8 @@ import (
 	"sort"
 	"time"
 	"uuid"
+
+	"github.com/picatz/openai/internal/safefile"
 )
 
 const maxSessionBytes = 8 << 20
@@ -55,14 +57,7 @@ func (s Store) Load(id string) (Session, error) {
 	if !dirInfo.IsDir() {
 		return session, fmt.Errorf("history directory must not be a symlink or file")
 	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return session, err
-	}
-	if !info.Mode().IsRegular() {
-		return session, fmt.Errorf("session must be a regular file")
-	}
-	f, err := os.Open(path)
+	f, err := safefile.OpenRegular(path)
 	if err != nil {
 		return session, err
 	}
