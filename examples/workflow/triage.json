@@ -1,7 +1,0 @@
-{
-  "steps": [
-    {"id": "select", "tool": "json.get", "with": "ticket"},
-    {"id": "read", "tool": "json.string"},
-    {"id": "classify", "tool": "decisions"}
-  ]
-}

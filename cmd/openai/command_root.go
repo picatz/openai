@@ -36,6 +36,10 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	root := &cobra.Command{
 		Use: "openai [prompt]", Args: cobra.ArbitraryArgs, Short: "OpenAI CLI", SilenceUsage: true, SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			// Retired commands must never fall through to prompt submission.
+			if cmd == cmd.Root() && len(args) > 0 && args[0] == "workflow" && cmd.ArgsLenAtDash() != 0 {
+				return fmt.Errorf("workflow was removed; use tools, computer or decisions directly")
+			}
 			if app.legacy && app.sessionID != "" {
 				return fmt.Errorf("--session is not supported with --legacy")
 			}

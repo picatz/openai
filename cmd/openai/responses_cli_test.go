@@ -252,3 +252,15 @@ func TestRefusalText(t *testing.T) {
 		}
 	}
 }
+
+func TestRetiredCommandNeverBecomesPrompt(t *testing.T) {
+	for _, args := range [][]string{{"workflow"}, {"workflow", "run", "private.json"}, {"workflow", "check", "private.json"}} {
+		out, _, err := executeTest(t, args, "private", func(*http.Request) (*http.Response, error) {
+			t.Fatal("retired command reached the API")
+			return nil, nil
+		})
+		if err == nil || !strings.Contains(err.Error(), "removed") || out != "" {
+			t.Fatal(args, out, err)
+		}
+	}
+}

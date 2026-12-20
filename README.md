@@ -56,41 +56,18 @@ go run ./examples/offline ./picatz-openai
 
 The [example](examples/offline/main.go) starts a temporary loopback API, runs diagnostics and model discovery, submits a two-turn Dot and checks the final reply. It uses synthetic credentials and isolated history, prints the commands and JSON result, then cleans up. A successful run exits with code zero. No paid API calls or installed model are required.
 
-## Workflows
+## Compose commands with pipes
 
-A workflow pipes stdin through up to 32 steps. Each step receives only the preceding value. Try the [offline example](examples/workflow/extract.json) with the native CLI.
+Use stdin for input, stdout for results, and `-o json` for structured output. For example, extract a ticket locally and send only its text for classification. In Bash, enable `pipefail` so a failed stage fails the pipeline.
 
-```sh
-printf '%s' '{"notes":"Release Friday","other":"private"}' |
-  openai workflow run examples/workflow/extract.json --trace -o json
+```bash
+set -o pipefail
+jq -er '.ticket | select(type == "string")' < issue.json |
+  openai decisions batch --questions examples/decisions/questions.json -o json |
+  jq '.answers[] | {name, type, choice, probability, score}'
 ```
 
-`json.get` selects a literal object key named in `with`. `json.string` converts a JSON string to text. `respond` sends text to the selected Responses endpoint with `with` as instructions, storage disabled and no model tools. The [brief example](examples/workflow/brief.json) sends only the selected notes.
-
-```sh
-openai workflow check examples/workflow/brief.json
-# After reviewing the steps, endpoint and model, copy approval into APPROVAL.
-openai workflow run examples/workflow/brief.json --approve "$APPROVAL" < meeting.json
-```
-
-Check is offline. The fingerprint pins the reviewed configuration. It is public and reusable with different inputs. Keep approval under operator control. Never automatically approve an agent's proposed plan. Review the endpoint's credentials and data policy before sending private data. Recheck after changing the plan, model or endpoint.
-
-Only the final value goes to stdout. Use `-o json` for a JSON value and `--trace` for step names on stderr. Plans are limited to 64 KiB, values to 16 MiB. The whole run shares `--timeout` (default 2 minutes). Failure stops the pipeline without retries or rollback.
-
-Go hosts can [compile their own tool set](workflow/workflow_test.go) and authorize each call using its exact input. Tool implementations run with the host's privileges. Keep the registry and policy outside untrusted plans.
-
-### Expose one workflow to an agent
-
-Bind a function name to a reviewed pipeline in the host. The agent supplies a single Responses `function_call` item on stdin. Try this local round trip without an API key.
-
-```sh
-openai workflow run examples/workflow/extract.json --function extract_notes \
-  < examples/workflow/function.json
-```
-
-The result is a `function_call_output` item with the original call ID. The caller chooses whether to send it back. For a pipeline with a model step, specify the same `--function` during check and run. The binding becomes part of the approval.
-
-Go hosts can call `program.Function("extract_notes")` and invoke the returned handler with a context, raw item and policy. Only completed direct calls with an exact name and JSON object arguments are accepted. Sensitive display tools cannot be bound as functions. Set budgets and deduplicate calls in the trusted host. Each invocation runs independently.
+Keep permission checks and retries in your script or Go application. Treat model output as data and review any action before granting access.
 
 ## ChatGPT workspace access reviews
 
