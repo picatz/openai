@@ -79,9 +79,12 @@ Use the same workspace UUID and a dedicated ChatGPT admin key with `chatgpt.ente
 
 ```sh
 openai workspace users list -o json
+openai workspace invites list -o json
 openai workspace groups list
 openai workspace groups members "$group_id"
 ```
+
+Workspace invitations require `chatgpt.enterprise.invite.read`. The eventually consistent list covers pending, expired and attributable accepted invitations.
 
 The user list excludes inactive users and service accounts. Check group membership separately for group managers and deactivated members. Keep these results private. Pass `next` as `--page` on the same command while `has_more` is true. The CLI translates between user IDs and directory cursors.
 
@@ -136,6 +139,7 @@ Provide `OPENAI_ADMIN_KEY` through a secret manager for these native, read-only 
 ```sh
 openai org projects list --include-archived --limit 50
 openai org users list -o json
+openai org invites list -o json
 openai org users list --after user_123
 openai org users list --project "$project_id"
 openai org identity-providers list
@@ -143,7 +147,7 @@ openai org identity-providers list
 
 Use `--project` to check project roles separately from organization roles. Identity providers show which workload issuers are enabled. For that list use the last returned provider ID as the next `--after` value.
 
-Each call fetches one page of 1–100 items. For users and projects, check `has_more` and pass `last_id` as the next `--after` value. Treat output as private, especially user email addresses. Avoid exporting admin credentials into a long-lived shell or worker.
+Each call fetches one page of 1–100 items. For users, invitations and projects, check `has_more` and pass `last_id` as the next `--after` value. Treat output as private, especially user email addresses. Avoid exporting admin credentials into a long-lived shell or worker.
 
 ## Remote API files
 

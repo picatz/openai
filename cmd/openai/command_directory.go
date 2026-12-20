@@ -18,8 +18,9 @@ import (
 func addDirectory(root *cobra.Command, app *application, transport http.RoundTripper, id *string) {
 	users := &cobra.Command{Use: "users", Short: "Inspect active workspace users"}
 	groups := &cobra.Command{Use: "groups", Short: "Inspect workspace groups and membership"}
-	root.AddCommand(users, groups)
-	for _, kind := range []string{"users", "groups", "members"} {
+	invites := &cobra.Command{Use: "invites", Short: "Inspect workspace invitations"}
+	root.AddCommand(users, groups, invites)
+	for _, kind := range []string{"users", "groups", "members", "invites"} {
 		var next string
 		var limit int
 		cmd := &cobra.Command{Use: "list", Short: "List one page of workspace " + kind, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
@@ -34,6 +35,12 @@ func addDirectory(root *cobra.Command, app *application, transport http.RoundTri
 				defer cancel()
 			}
 			switch kind {
+			case "invites":
+				page, err := admin.ListInvites(ctx, limit, next)
+				if err != nil {
+					return err
+				}
+				return printDirectory(cmd, app.output, page, []string{"ID", "STATUS", "ROLE", "SEAT", "EMAIL"}, func(i workspace.Invite) []string { return []string{i.ID, i.Status, i.Role, i.SeatType, i.Email} })
 			case "users":
 				page, err := admin.ListUsers(ctx, limit, next)
 				if err != nil {
@@ -62,6 +69,8 @@ func addDirectory(root *cobra.Command, app *application, transport http.RoundTri
 		}
 		if kind == "users" {
 			users.AddCommand(cmd)
+		} else if kind == "invites" {
+			invites.AddCommand(cmd)
 		} else {
 			groups.AddCommand(cmd)
 		}
