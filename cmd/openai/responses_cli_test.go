@@ -264,3 +264,25 @@ func TestRetiredCommandNeverBecomesPrompt(t *testing.T) {
 		}
 	}
 }
+
+func TestResponseEvents(t *testing.T) {
+	const first = `{"type":"response.output_text.delta","delta":"a\nb","sequence_number":4,"extra":true}`
+	const last = `{"type":"response.completed","response":` + responseFixture + `}`
+	for _, complete := range []bool{false, true} {
+		body, want := "data: "+first+"\n\n", first+"\n"
+		if complete {
+			body += "data: " + last + "\n\n"
+			want += last + "\n"
+		}
+		out, _, err := executeTest(t, []string{"responses", "create", "hi", "--events"}, "", func(r *http.Request) (*http.Response, error) {
+			b, _ := io.ReadAll(r.Body)
+			if !bytes.Contains(b, []byte(`"stream":true`)) {
+				t.Fatal(string(b))
+			}
+			return fakeResponse(r, 200, "text/event-stream", body), nil
+		})
+		if (err == nil) != complete || out != want {
+			t.Fatal(err, out)
+		}
+	}
+}
