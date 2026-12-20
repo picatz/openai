@@ -94,9 +94,6 @@ func (app *application) workerEnv(env []string) []string {
 	child := make([]string, 0, len(env)+1)
 	for _, entry := range childenv.Filter(env) {
 		key, _, _ := strings.Cut(entry, "=")
-		if strings.HasPrefix(strings.ToUpper(key), "OPENAI_PROFILE_") {
-			continue
-		}
 		switch strings.ToUpper(key) {
 		case "OPENAI_BASE_URL", "OPENAI_API_URL":
 			continue

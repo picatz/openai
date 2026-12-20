@@ -33,6 +33,8 @@ func TestProfile(t *testing.T) {
 	t.Setenv("OPENAI_PROFILE_DEV_BASE_URL", server.URL+"/v1")
 	t.Setenv("OPENAI_PROFILE_DEV_MODEL", "local")
 	t.Setenv("OPENAI_PROFILE_DEV_API_KEY", "")
+	t.Setenv("OPENAI_PROFILE_DEV_PROJECT_ID", "")
+	t.Setenv("OPENAI_PROFILE_DEV_ORG_ID", "")
 	run := func(args ...string) string {
 		t.Helper()
 		cmd := newRootCommand()
@@ -59,6 +61,13 @@ func TestProfile(t *testing.T) {
 		t.Fatal("wrong credentials")
 	}
 	run("dots", "create", "editor", "--profile", "dev")
+	run("dots", "create", "writer", "--profile", "dev", "--model", "chosen")
+	if out := run("dots", "inspect", "writer", "--profile", "dev", "-o", "json"); !strings.Contains(out, `"model":"chosen"`) {
+		t.Fatal(out)
+	}
+	if out := run("storage", "inspect", "-o", "json"); !strings.Contains(out, `"dots":{"files":2`) {
+		t.Fatal(out)
+	}
 	if out := run("dots", "list", "--profile", "dev", "-o", "json"); !strings.Contains(out, `"model":"local"`) {
 		t.Fatal(out)
 	}
@@ -80,5 +89,20 @@ func TestProfileConflicts(t *testing.T) {
 		if _, _, err := executeTest(t, args, "", func(*http.Request) (*http.Response, error) { t.Fatal("unexpected request"); return nil, nil }); err == nil {
 			t.Fatal(args)
 		}
+	}
+}
+
+func TestProfileRejectsRedirect(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("followed profile redirect") }))
+	defer target.Close()
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer redirect.Close()
+	t.Setenv("OPENAI_PROFILE_LOCAL_BASE_URL", redirect.URL)
+	cmd := newRootCommand()
+	cmd.SetArgs([]string{"models", "list", "--profile", "local"})
+	if err := cmd.ExecuteContext(t.Context()); err == nil {
+		t.Fatal("accepted redirect")
 	}
 }

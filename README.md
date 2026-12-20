@@ -239,6 +239,23 @@ HTTP API commands use the SDK client configuration below. Live uses a separate W
 
 Flags take precedence over environment variables. The image command has its own image-model flag. `--help` and shell completion do not require credentials.
 
+### Named API profiles
+
+Use a native profile to keep a local endpoint separate from your default API key and history. Pick a stable name starting with a lowercase letter and using up to 32 lowercase letters or digits.
+
+```sh
+export OPENAI_PROFILE_LAB_BASE_URL=http://127.0.0.1:8080/v1
+export OPENAI_PROFILE_LAB_MODEL=local-model
+openai models list --profile lab
+openai chat --profile lab 'Explain this compiler error'
+openai dots create editor --profile lab
+openai dots list --profile lab
+```
+
+Set `OPENAI_PROFILE_LAB_API_KEY`, `OPENAI_PROFILE_LAB_ORG_ID` and `OPENAI_PROFILE_LAB_PROJECT_ID` only when needed. Use a secret manager for keys. Without a profile key the request is anonymous. Profiles ignore the default key, custom headers, endpoint and project. The endpoint is required, uses HTTPS outside loopback and cannot be overridden with `--base-url`. Explicit `--model` takes precedence over the profile text model.
+
+Use the same profile on sessions, Dots and worker commands. Each name has its own history under `profiles/` in the history directory. Stop workers before rotating credentials. Use a fresh profile name for a different account. Live and other inference commands can use the same endpoint and credentials. ChatGPT plan login, Codex and admin commands have independent authentication.
+
 ### Chat Completions and local models
 
 An OpenAI-compatible Chat Completions server can be selected with:
