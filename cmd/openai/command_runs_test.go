@@ -130,6 +130,15 @@ func TestPreviewAndRevisionGuard(t *testing.T) {
 	if err != nil || strings.Contains(out, "private") || strings.Contains(out, "sensitive") || !strings.Contains(out, `"revision":1`) || !strings.Contains(out, `"steps":2`) || !strings.Contains(out, `"provider_tools":["web_search"]`) || !strings.Contains(out, `"local_tools":[]`) {
 		t.Fatal(out, err)
 	}
+	var preview struct {
+		Created string `json:"dot_created"`
+	}
+	if err := json.Unmarshal([]byte(out), &preview); err != nil || preview.Created == "" {
+		t.Fatal(out, err)
+	}
+	if _, err := call("dots", "run", "editor", "draft", "--if-created", "2000-01-01T00:00:00Z", "--if-revision", "1", "--queue-only"); err == nil || !strings.Contains(err.Error(), "creation time") {
+		t.Fatal("unexpected result", err)
+	}
 	if _, err := call("dots", "run", "editor", "draft", "--dry-run", "--timeout", "0"); err == nil {
 		t.Fatal("unbounded preview succeeded")
 	}
@@ -139,7 +148,7 @@ func TestPreviewAndRevisionGuard(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "dot-runs")); !os.IsNotExist(err) {
 		t.Fatal("preview created a queue", err)
 	}
-	id, err := call("dots", "run", "editor", "draft", "--if-revision", "1", "--queue-only")
+	id, err := call("dots", "run", "editor", "draft", "--if-revision", "1", "--if-created", preview.Created, "--queue-only")
 	if err != nil {
 		t.Fatal(err)
 	}

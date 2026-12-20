@@ -331,12 +331,12 @@ Copy the ID from `dots runs` in a new shell. Both `show` and `wait` default to t
 Preview a run before submitting it. The preview validates the prompts locally and reports the endpoint, saved message count, revision, tools and limits without printing the prompts, writing a job or contacting the API.
 
 ```sh
-openai dots run editor "Review this draft" --dry-run -o json
-# If the reviewed revision was 3, submit the same inputs with that precondition.
-openai dots run editor "Review this draft" --if-revision 3
+openai dots run editor "Review this draft" --dry-run
+# Substitute both values from the preview.
+openai dots run editor "Review this draft" --if-revision 3 --if-created 2026-01-01T12:00:00Z
 ```
 
-The worker checks the revision before each request, accounting for its own successful turns. It stops on intervening edits. Without the flag, it uses the latest saved conversation. A revision checks conversation state only. Callers remain responsible for keeping prompts, tool flags and endpoint settings consistent with their preview.
+Use `--if-created` to reject a Dot replaced under the same name since preview. With `--if-revision`, the worker checks the revision before each request, accounting for its own successful turns. It stops on intervening edits. Without that flag, it uses the latest saved conversation. JSON previews expose `dot_created` and `revision`. A revision checks conversation state only. Callers remain responsible for keeping prompts, tool flags and endpoint settings consistent with their preview.
 
 Each run makes one to eight model turns, in order, with a combined prompt limit of 1 MiB. Each successful turn updates the Dot before the next prompt. The whole run has a two-minute deadline by default (set `--timeout` up to 24h). Web search requires explicit `--web-search` with Responses. Runs have no shell or local file tools. Requests can incur charges, including requests cancelled after dispatch.
 
