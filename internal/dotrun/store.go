@@ -25,12 +25,14 @@ import (
 )
 
 type Job struct {
-	Revision  int              `json:"if_revision,omitempty"` // Zero permits the latest saved conversation.
-	Dot       string           `json:"dot"`
-	Model     string           `json:"model"`
-	API       conversation.API `json:"api"`
-	Timeout   time.Duration    `json:"timeout_ns"`
-	WebSearch bool             `json:"web_search,omitempty"`
+	DotCreated time.Time        `json:"dot_created,omitzero"`
+	QueuedAt   time.Time        `json:"-"`
+	Revision   int              `json:"if_revision,omitempty"` // Zero permits the latest saved conversation.
+	Dot        string           `json:"dot"`
+	Model      string           `json:"model"`
+	API        conversation.API `json:"api"`
+	Timeout    time.Duration    `json:"timeout_ns"`
+	WebSearch  bool             `json:"web_search,omitempty"`
 }
 
 type Run struct {

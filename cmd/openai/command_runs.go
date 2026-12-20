@@ -40,7 +40,7 @@ func (app *application) runCommands() []*cobra.Command {
 		if err != nil {
 			return err
 		}
-		job := dotrun.Job{Dot: s.ID, Model: s.Model, API: s.API, Timeout: app.timeout, WebSearch: app.webSearch, Revision: revision}
+		job := dotrun.Job{DotCreated: s.Created, Dot: s.ID, Model: s.Model, API: s.API, Timeout: app.timeout, WebSearch: app.webSearch, Revision: revision}
 		prompts := append([]string{prompt}, follow...)
 		if dryRun {
 			if err := job.Validate(prompts); err != nil {
@@ -113,7 +113,7 @@ func (app *application) runCommands() []*cobra.Command {
 	}}
 	show := &cobra.Command{Use: "show [id]", Short: "Show all saved replies for a run (default latest)", Args: cobra.MaximumNArgs(1), RunE: app.inspectRun}
 	wait := &cobra.Command{Use: "wait [id]", Short: "Wait for a run and print its final reply (default latest)", Args: cobra.MaximumNArgs(1), RunE: app.inspectRun}
-	return []*cobra.Command{submit, list, show, wait, cancel}
+	return []*cobra.Command{submit, list, show, wait, cancel, app.pruneRuns()}
 }
 
 func (app *application) inspectRun(cmd *cobra.Command, args []string) error {

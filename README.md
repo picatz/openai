@@ -333,6 +333,8 @@ Use the same history directory, endpoint, organization and project, or the same 
 
 A worker survives closing the terminal while the machine and user session stay active. After reboot or forced exit, start a worker to process pending jobs. Interrupted runs are never retried automatically. Inspect saved replies and Dot history before resubmitting.
 
+Preview expired logs with `openai dots prune editor --before 2025-01-01T00:00:00Z`. Omit the Dot name to include all Dots in this queue. Repeat with the same cutoff and `--apply` to permanently remove finished run metadata, prompts and replies. This leaves pending work and conversation history intact. If interrupted, rerun with the same cutoff.
+
 ## Interactive chat and local sessions
 
 The responsive Bubble Tea v2 UI has a multiline composer, scrollback, request status, response IDs, token usage, and a local session picker.
@@ -373,6 +375,8 @@ openai sessions export "$session_id" | openai sessions import
 
 Import creates a fresh ID for a session or requires an unused name for a Dot. Select the original endpoint. The file cannot change the destination. The same Dot format works with IndexedDB in browser hosts that supply stdin. Transcripts are limited to 8 MiB.
 
+To remove a local transcript on native systems, preview with `openai sessions delete ID` or `openai dots delete NAME`. Repeat with `--apply --if-revision N` using the displayed revision. Export first if you want a backup. This does not cancel work, remove separate run logs or delete remote data. Stop any older worker before upgrading.
+
 ### Recover older Pebble chat history
 
 Close older clients and back up `~/.openai-cli-chat-pebble-storage-cache`. From a checkout, run the separate read-only exporter with the original trusted API endpoint. It creates a new private directory and never overwrites an existing one.
@@ -384,6 +388,7 @@ openai sessions import < "$HOME/openai-recovered/turn-00000001.json"
 ```
 
 The old cache did not reliably separate accounts, endpoints or conversations. Each file contains a single saved text turn with its model. Check which turns belong to the selected endpoint before using them. Keep the original cache until you have verified the results. An interrupted export can leave a partial directory. Choose a fresh destination to retry.
+
 
 ## Codex
 
@@ -414,6 +419,10 @@ The default suite is hermetic: API calls use synthetic transports and Codex proc
 Historical live integration examples are separately gated. Running them requires both the `integration` build tag and `OPENAI_LIVE_TESTS=1`, plus deliberately configured credentials and installed Git and Codex executables. They can incur charges and let Codex change a temporary local test repository. They are not part of CI. Never enable them merely to run the normal test suite.
 
 This modernization is staged: the CLI/SDK/test foundations and Bubble Tea interface precede provider proxy and newer API capabilities. Live-service and real-device verification is separate from mock coverage.
+
+### Inspect local storage
+
+`openai storage inspect` reports file counts and logical bytes in the selected history directory, including its ChatGPT accounts. Use `--history-dir` to select another root and `-o json` for scripts. It counts regular files by location and extension without reading their contents. It skips symlinks and excludes credentials, browser storage and legacy caches. A missing directory reports zero usage.
 
 ## Decisions (public beta)
 
