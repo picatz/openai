@@ -35,7 +35,7 @@ Use `responses`, `chat`, `models` or `decisions` with a prompt argument or stdin
 
 CI runs the command tests in Node with simulated HTTP responses. It also checks compilation for `GOOS=wasip1 GOARCH=wasm`. Standard WASI Preview 1 lacks outbound HTTP. Use native builds for filesystem sessions, background work, Live, ChatGPT sign-in and Codex.
 
-Hosts with IndexedDB also support `dots create`, `dots list`, `dots inspect` and `dots chat`. Each Dot stores its instructions, prompts, replies and settings in the origin’s `picatz-openai` database. Other scripts on the same origin can read them. Use a trusted, dedicated origin and clear its site data to remove stored history. Private browsing and storage eviction can discard it. A Dot requires its original API endpoint. Concurrent changes reject a stale save and return the unsaved reply with a nonzero exit status. Ordinary one-shot prompts remain stateless.
+Hosts with IndexedDB also support `dots create`, `dots list`, `dots inspect` and `dots chat`. Each Dot stores its instructions, prompts, replies and settings in the origin’s `picatz-openai` database. Other scripts on the same origin can read them. Use a trusted, dedicated origin. Preview removal of a single Dot with `dots delete NAME` and confirm with `--apply --if-revision N`. Private browsing and storage eviction can discard it. A Dot requires its original API endpoint. Concurrent changes reject a stale save and return the unsaved reply with a nonzero exit status. Ordinary one-shot prompts remain stateless.
 
 Run the [browser example](examples/browser/index.html) from a checkout. It starts two workers with simulated replies and verifies that exactly one concurrent save succeeds. It creates a fresh test Dot each time. Serve only the example directory.
 
@@ -379,7 +379,7 @@ openai sessions export "$session_id" | openai sessions import
 
 Import creates a fresh ID for a session or requires an unused name for a Dot. Select the original endpoint. The file cannot change the destination. The same Dot format works with IndexedDB in browser hosts that supply stdin. Transcripts are limited to 8 MiB.
 
-To remove a local transcript on native systems, preview with `openai sessions delete ID` or `openai dots delete NAME`. Repeat with `--apply --if-revision N` using the displayed revision. Export first if you want a backup. This does not cancel work, remove separate run logs or delete remote data. Stop any older worker before upgrading.
+To remove a local transcript, preview with `openai sessions delete ID` or `openai dots delete NAME`. Repeat with `--apply --if-revision N` using the displayed revision. Export first if you want a backup. This does not cancel work, remove separate run logs or delete remote data. Stop any older worker before upgrading.
 
 ### Recover older Pebble chat history
 

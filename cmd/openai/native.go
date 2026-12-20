@@ -75,5 +75,5 @@ func (app *application) nativeDots() *cobra.Command {
 		}
 		return app.sendSessionPrompt(cmd, s, store.Save, prompt)
 	}
-	return newDotsCommand(app, open, interactive, append(app.runCommands(), app.deleteHistory(true))...)
+	return newDotsCommand(app, open, interactive, app.runCommands()...)
 }

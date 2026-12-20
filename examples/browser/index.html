@@ -15,7 +15,7 @@ ol { padding-left: 1.7rem }
 <main>
 <code>openai / WebAssembly</code>
 <h1>Browser storage check</h1>
-<p>Run the CLI in separate web workers with simulated replies. This saves a new test Dot in this site's IndexedDB. No API key or external service is used.</p>
+<p>Run the CLI in separate web workers with simulated replies. The checks create temporary Dots in this site's IndexedDB and remove them on success. No API key or external service is used.</p>
 <button id="start">Run checks</button>
 <ol id="log" aria-live="polite"></ol>
 </main>
@@ -77,6 +77,18 @@ async function check() {
   const roundTrip = await run('export', copy);
   if (roundTrip.code || roundTrip.stdout !== archive.stdout) throw Error('Transcript mismatch');
   note('Exported and restored the conversation in a new Dot');
+  for (const id of [copy, name]) {
+    const preview = await run('delete', id);
+    if (preview.code || preview.output.deleted) throw Error('Preview failed');
+    const rev = preview.output.revision;
+    const conflict = await run('delete', id, '--apply', '--if-revision', String(rev + 1));
+    if (conflict.code !== 1 || !conflict.stderr.includes('session changed')) throw Error('Stale deletion accepted');
+    const removed = await run('delete', id, '--apply', '--if-revision', String(rev));
+    if (removed.code || !removed.output.deleted) throw Error('Deletion failed');
+  }
+  const after = await run('list');
+  if (after.code || after.output.some(dot => [copy, name].includes(dot.name))) throw Error('Test data remains');
+  note('Rejected stale deletions and removed both test Dots');
 }
 
 start.onclick = async () => {

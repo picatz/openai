@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (app *application) addTransfers(parent *cobra.Command, named bool, open func() (dotStore, error)) {
+func (app *application) addHistoryCommands(parent *cobra.Command, named bool, open func() (dotStore, error)) {
 	target := "<id>"
 	usage := "import"
 	count := 0
@@ -58,5 +58,5 @@ func (app *application) addTransfers(parent *cobra.Command, named bool, open fun
 	}
 	export.RunE = run
 	restore.RunE = run
-	parent.AddCommand(export, restore)
+	parent.AddCommand(export, restore, app.deleteHistory(named, open))
 }
