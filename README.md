@@ -231,6 +231,19 @@ One-shot creation sets `store: false`. Retrieval/deletion requires an existing r
 
 **Migration:** `responses get` now retrieves a response by ID. To generate a response from a prompt, replace the old `responses get 'prompt'` form with `responses create 'prompt'`. The removed Assistants commands have been deprecated in favor of Responses.
 
+## Verify webhooks offline
+
+Give a native process the endpoint's `OPENAI_WEBHOOK_SECRET` from a secret manager. Map only the three [webhook headers](https://developers.openai.com/api/docs/guides/webhooks) from each request. Supply the original bytes (up to 16 MiB) before parsing or reformatting.
+
+```sh
+OPENAI_WEBHOOK_ID="$webhook_id" \
+OPENAI_WEBHOOK_TIMESTAMP="$webhook_timestamp" \
+OPENAI_WEBHOOK_SIGNATURE="$webhook_signature" \
+openai webhooks verify < body.json
+```
+
+The SDK checks the signature and a five-minute timestamp window. Success writes the original JSON object. On failure stdout stays empty. Check the exit status and deduplicate by verified webhook ID before acting. For a Go HTTP handler use the SDK's `client.Webhooks.Unwrap(body, r.Header)` directly.
+
 ## Configuration
 
 HTTP API commands use the SDK client configuration below. Live uses a separate WebSocket client with its own model and session settings.
