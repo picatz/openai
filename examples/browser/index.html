@@ -32,7 +32,8 @@ async function check() {
   const module = await WebAssembly.compileStreaming(fetch('./openai.wasm'));
   const name = 'demo-' + crypto.randomUUID();
   const waiting = [];
-  function run(...args) {
+  const run = (...args) => invoke(args);
+  function invoke(args, stdin) {
     return new Promise((resolve, reject) => {
       const worker = new Worker('./worker.js');
       const timer = setTimeout(() => finish(reject, Error('Worker timeout')), 30000);
@@ -51,7 +52,7 @@ async function check() {
         }
         finish(data.error ? reject : resolve, data.error ? Error(data.error) : data);
       };
-      worker.postMessage({module, args});
+      worker.postMessage({module, args, stdin});
     });
   }
 
@@ -69,6 +70,13 @@ async function check() {
   const info = await run('inspect', name);
   if (info.code || info.output.turns !== 1) throw Error('Unexpected history');
   note('Reopened the Dot and verified one completed turn');
+  const archive = await run('export', name);
+  const copy = name + '-copy';
+  const restored = await invoke(['import', copy], archive.stdout);
+  if (restored.code || restored.output.id !== copy) throw Error('Import failed');
+  const roundTrip = await run('export', copy);
+  if (roundTrip.code || roundTrip.stdout !== archive.stdout) throw Error('Transcript mismatch');
+  note('Exported and restored the conversation in a new Dot');
 }
 
 start.onclick = async () => {
