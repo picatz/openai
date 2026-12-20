@@ -521,6 +521,16 @@ Labels are local names, never paths. Adding an existing label fails. Each record
 
 Files stay out of model requests and transcript exports unless you explicitly include their text in a message. Deleting the conversation also deletes its files. Save a separate copy of anything you need to keep. To send one file as the next message, pipe `openai dots files read editor notes.md | openai dots chat editor -`. Sent text becomes part of the transcript.
 
+### Back up local transcripts
+
+Native backups cover the selected endpoint in the current history and profile. Use `sessions backup` or `dots backup`. Each tar entry is a portable transcript. The archive is private but unencrypted. It excludes provider replay data, credentials, queued jobs and local snapshots unless you opt in to snapshots. Writes refuse existing destinations and abort on unreadable records. Pause edits for a consistent snapshot across records.
+
+```sh
+openai dots backup --file dots.tar --include-files
+tar -tf dots.tar
+tar -xOf dots.tar editor.json | openai dots import restored --include-files
+```
+
 ### Move a transcript
 
 Exported JSON contains the model, endpoint, API, instructions and visible messages. It omits credentials, provider replay items, account state, usage counters and run history. Treat the contents as private. Review instructions before importing someone else's transcript.

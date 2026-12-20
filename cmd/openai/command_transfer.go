@@ -76,6 +76,9 @@ func (app *application) addHistoryCommands(parent *cobra.Command, named bool, op
 	}
 	export.RunE = run
 	restore.RunE = run
+	if runtime.GOARCH != "wasm" {
+		parent.AddCommand(app.backupCommand(open))
+	}
 	parent.AddCommand(export, restore, app.deleteHistory(named, false, open), app.historyFiles(named, open))
 }
 
