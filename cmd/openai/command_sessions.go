@@ -73,8 +73,7 @@ func (app *application) openTerminalSession(cmd *cobra.Command, session conversa
 }
 func newSessionsCommand(app *application) *cobra.Command {
 	cmd := &cobra.Command{Use: "sessions", Short: "Inspect local conversation history"}
-	cmd.AddCommand(app.deleteHistory(false))
-	app.addTransfers(cmd, false, func() (dotStore, error) {
+	app.addHistoryCommands(cmd, false, func() (dotStore, error) {
 		if app.historyDir == "" {
 			return nil, fmt.Errorf("missing history directory")
 		}

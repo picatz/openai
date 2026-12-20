@@ -1,18 +1,15 @@
-//go:build !wasm
-
 package main
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"github.com/picatz/openai/internal/conversation"
 	"github.com/spf13/cobra"
 )
 
-func (app *application) deleteHistory(dot bool) *cobra.Command {
+func (app *application) deleteHistory(dot bool, open func() (dotStore, error)) *cobra.Command {
 	var apply bool
 	var revision int
 	target := "<id>"
@@ -21,12 +18,9 @@ func (app *application) deleteHistory(dot bool) *cobra.Command {
 	}
 	cmd := &cobra.Command{Use: "delete " + target, Short: "Preview or remove one local transcript, leaving run history intact", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if app.historyDir == "" {
-				return errors.New("missing history directory")
-			}
-			store := &conversation.Store{Dir: app.historyDir}
-			if dot {
-				store = conversation.NamedStore(filepath.Join(app.historyDir, "dots"))
+			store, err := open()
+			if err != nil {
+				return err
 			}
 			s, err := store.Load(args[0])
 			if err != nil {

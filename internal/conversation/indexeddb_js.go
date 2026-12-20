@@ -120,7 +120,7 @@ func (IndexedDB) Save(s *Session) error {
 			if err != nil {
 				return err
 			}
-			if current.Revision != s.Revision {
+			if current.Revision != s.Revision || !current.Created.Equal(s.Created) {
 				return ErrConflict
 			}
 		} else if s.Revision != 0 {
@@ -154,4 +154,22 @@ func (IndexedDB) List() ([]Session, error) {
 	}
 	slices.SortFunc(rows, func(a, b Session) int { return b.Updated.Compare(a.Updated) })
 	return rows, nil
+}
+
+// Delete checks identity and revision in the transaction that removes the Dot.
+func (IndexedDB) Delete(expected Session) error {
+	if !validName.MatchString(expected.ID) {
+		return fmt.Errorf("invalid Dot name %q", expected.ID)
+	}
+	return transaction("readwrite", func(store js.Value) js.Value { return store.Call("get", expected.ID) }, func(store, v js.Value) error {
+		current, err := browserSession(expected.ID, v)
+		if err != nil {
+			return err
+		}
+		if current.Revision != expected.Revision || !current.Created.Equal(expected.Created) {
+			return ErrConflict
+		}
+		store.Call("delete", expected.ID)
+		return nil
+	})
 }

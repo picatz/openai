@@ -27,6 +27,7 @@ func describeDot(s conversation.Session) dotSummary {
 type dotStore interface {
 	Load(string) (conversation.Session, error)
 	Save(*conversation.Session) error
+	Delete(conversation.Session) error
 	List() ([]conversation.Session, error)
 }
 
@@ -172,7 +173,7 @@ func newDotsCommand(app *application, open func() (dotStore, error), interactive
 		}}
 	inspect.Flags().BoolVar(&reveal, "instructions", false, "Include the saved system instructions")
 	dots.AddCommand(create, list, chat, inspect)
-	app.addTransfers(dots, true, open)
+	app.addHistoryCommands(dots, true, open)
 	for _, c := range extra {
 		c.PreRunE = prepare
 		dots.AddCommand(c)
