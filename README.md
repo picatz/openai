@@ -526,7 +526,9 @@ Preview expired logs with `openai dots prune editor --before 2025-01-01T00:00:00
 
 The responsive Bubble Tea v2 UI has a multiline composer, scrollback, request status, response IDs, token usage, and a local session picker.
 
-- Enter sends; Alt+Enter, Shift+Enter, or Ctrl+J adds a line
+- F1 shows shortcuts, turn count, visible text size, provider replay item count and local file count. Token usage is cumulative across requests. It does not measure the remaining context window.
+- F2 forks a saved session with its initial instructions and latest exchange. The original stays intact. The new session saves after the next successful reply. Temporary chats and named Dots stay in place.
+- Enter sends. Alt+Enter, Shift+Enter, or Ctrl+J adds a line.
 - PgUp/PgDown scroll; Ctrl+Home/Ctrl+End jump to the beginning/end
 - Ctrl+C cancels the current request and restores its draft; when idle it clears the draft or exits
 - Ctrl+O opens sessions for the same API and endpoint. Press / to filter by title, model or ID, then use the arrows and Enter. Esc returns. Ctrl+N starts a new session. Send or clear an existing draft before switching.

@@ -328,3 +328,37 @@ func TestFilterAndDraftIsolation(t *testing.T) {
 		t.Fatal("selection")
 	}
 }
+
+func TestContextAndFork(t *testing.T) {
+	m := testModel()
+	m.cfg.Store = &conversation.Store{Dir: t.TempDir()}
+	m.session.Messages = []conversation.Message{{Role: "system", Content: "instructions"}, {Role: "user", Content: "old private text"}, {Role: "assistant", Content: "old"}, {Role: "user", Content: "new"}, {Role: "assistant", Content: "answer"}}
+	m.session.Files = map[string]string{"private": "snapshot"}
+	m.session.Usage.Total = 90
+	if err := m.cfg.Store.Save(&m.session); err != nil {
+		t.Fatal(err)
+	}
+	id := m.session.ID
+	m.input.SetValue("private draft")
+	m, _ = update(m, tea.KeyPressMsg{Code: tea.KeyF1})
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "2 turns") || !strings.Contains(view, "F2 fork") || strings.Contains(view, "private") {
+		t.Fatal(view)
+	}
+	m, _ = update(m, tea.PasteMsg{Content: "other"})
+	m, _ = update(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m, _ = update(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	m, _ = update(m, tea.KeyPressMsg{Code: tea.KeyF2})
+	if m.session.ID != id || m.input.Value() != "private draft" || m.busy {
+		t.Fatal("lost draft")
+	}
+	m, _ = update(m, ctrl('c'))
+	m, _ = update(m, tea.KeyPressMsg{Code: tea.KeyF2})
+	if m.session.ID == id || len(m.session.Messages) != 3 || m.session.Messages[1].Content != "new" || len(m.session.Files) > 0 || m.session.Usage.Total != 0 {
+		t.Fatal(m.session)
+	}
+	old, err := m.cfg.Store.Load(id)
+	if err != nil || len(old.Messages) != 5 {
+		t.Fatal(old, err)
+	}
+}
