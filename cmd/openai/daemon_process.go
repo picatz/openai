@@ -94,15 +94,25 @@ func (app *application) workerEnv(env []string) []string {
 	child := make([]string, 0, len(env)+1)
 	for _, entry := range childenv.Filter(env) {
 		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(strings.ToUpper(key), "OPENAI_PROFILE_") {
+			continue
+		}
 		switch strings.ToUpper(key) {
 		case "OPENAI_BASE_URL", "OPENAI_API_URL":
 			continue
 		case "OPENAI_API_KEY", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID", "OPENAI_CUSTOM_HEADERS":
-			if app.plan {
+			if app.plan || app.profile != "" {
 				continue
 			}
 		}
 		child = append(child, entry)
+	}
+	if app.profile != "" {
+		for _, key := range []string{"API_KEY", "ORG_ID", "PROJECT_ID"} {
+			if value := app.apiEnv(key); value != "" {
+				child = append(child, "OPENAI_"+key+"="+value)
+			}
+		}
 	}
 	return append(child, "OPENAI_BASE_URL="+app.endpoint())
 }

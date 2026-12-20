@@ -34,6 +34,7 @@ func (app *application) addCommands(root *cobra.Command) {
 	root.AddCommand(newWorkspaceCommand(app, nil), newOrgCommand(app, nil), newDoctorCommand(app), newAuthCommand(), withPlanFlag(newDaemonCommand(app)))
 	root.AddCommand(withPlanFlag(app.nativeDots()))
 	root.AddCommand(withPlanFlag(newResponsesCommand(app)), newChatCommand(app), newImageCommand(app), newAssistantCommand(), withPlanFlag(newSessionsCommand(app)), newDecisionsCommand(app), newAudioCommand(app), newLiveCommand(app), newCodexCommand())
+	app.addProfiles(root)
 }
 
 func terminalFiles(cmd *cobra.Command) (*os.File, *os.File, bool) {

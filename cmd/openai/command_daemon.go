@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -23,7 +22,7 @@ import (
 func (app *application) runQueue() (*dotrun.Queue, error) {
 	scope := app.endpoint()
 	if !app.plan {
-		scope += "\x00" + os.Getenv("OPENAI_ORG_ID") + "\x00" + os.Getenv("OPENAI_PROJECT_ID")
+		scope += "\x00" + app.apiEnv("ORG_ID") + "\x00" + app.apiEnv("PROJECT_ID")
 	}
 	return dotrun.Open(app.historyDir, scope)
 }

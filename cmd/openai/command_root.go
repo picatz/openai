@@ -12,7 +12,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const defaultTextModel = "gpt-4o"
+
 type application struct {
+	profile     string
+	newClient   func(...option.RequestOption) openai.Client
 	plan        bool
 	legacy      bool
 	temporary   bool
@@ -31,7 +35,7 @@ type application struct {
 // newRootCommand constructs independent command trees. SDK environment defaults
 // (API key, organization, project, base URL) also configure Live's separate client.
 func newRootCommand(options ...option.RequestOption) *cobra.Command {
-	app := &application{model: cmp.Or(os.Getenv("OPENAI_MODEL"), "gpt-4o"),
+	app := &application{newClient: openai.NewClient, model: cmp.Or(os.Getenv("OPENAI_MODEL"), defaultTextModel),
 		baseURL: cmp.Or(os.Getenv("OPENAI_BASE_URL"), os.Getenv("OPENAI_API_URL"))}
 	root := &cobra.Command{
 		Use: "openai [prompt]", Args: cobra.ArbitraryArgs, Short: "OpenAI CLI", SilenceUsage: true, SilenceErrors: true,
@@ -68,7 +72,7 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 			if cmd.Flags().Changed("chatgpt") {
 				return app.usePlan(cmd)
 			}
-			app.client = openai.NewClient(append(opts, options...)...)
+			app.client = app.newClient(append(opts, options...)...)
 			return nil
 		},
 		RunE: app.runResponses,
@@ -83,8 +87,8 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	root.Version = build.String()
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.AddCommand(newVersionCommand(build))
-	app.addCommands(root)
 	root.AddCommand(newModelsCommand(app), newToolsCommand())
+	app.addCommands(root)
 	return root
 }
 
