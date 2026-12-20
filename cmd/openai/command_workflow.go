@@ -18,6 +18,7 @@ import (
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/picatz/openai/computer"
+	"github.com/picatz/openai/decisions"
 	"github.com/picatz/openai/internal/httpguard"
 	"github.com/picatz/openai/workflow"
 	"github.com/spf13/cobra"
@@ -25,22 +26,24 @@ import (
 )
 
 type workflowReview struct {
-	capture  func() (image.Image, error)
-	Function string          `json:"function,omitempty"`
-	Steps    []workflow.Step `json:"steps"`
-	Input    workflow.Kind   `json:"input"`
-	Output   workflow.Kind   `json:"output"`
-	Endpoint string          `json:"endpoint,omitempty"`
-	Model    string          `json:"model,omitempty"`
-	Frame    string          `json:"frame_sha256,omitempty"`
-	Approval string          `json:"approval,omitempty"`
+	capture   func() (image.Image, error)
+	Decisions *decisions.Batch `json:"decisions,omitempty"`
+	Function  string           `json:"function,omitempty"`
+	Steps     []workflow.Step  `json:"steps"`
+	Input     workflow.Kind    `json:"input"`
+	Output    workflow.Kind    `json:"output"`
+	Endpoint  string           `json:"endpoint,omitempty"`
+	Model     string           `json:"model,omitempty"`
+	Frame     string           `json:"frame_sha256,omitempty"`
+	Approval  string           `json:"approval,omitempty"`
 }
 
 func newWorkflowCommand(app *application) *cobra.Command {
 	root := &cobra.Command{Use: "workflow", Short: "Check and run bounded pipelines with explicit tool access"}
 	check := &cobra.Command{Use: "check <plan.json>", Short: "Validate offline and show the configuration for review", Args: cobra.ExactArgs(1)}
 	run := &cobra.Command{Use: "run <plan.json>", Short: "Process stdin and write the final result", Args: cobra.ExactArgs(1)}
-	var approval, frame, function string
+	var approval, frame, function, questions string
+	root.PersistentFlags().StringVar(&questions, "questions", "", "Reviewed model and question batch for decisions steps")
 	root.PersistentFlags().StringVar(&function, "function", "", "Bind one Responses function name and process a function_call item")
 	root.PersistentFlags().StringVar(&frame, "frame", "", "Operator-selected, redacted PNG for computer.observe")
 	var trace bool
@@ -65,6 +68,10 @@ func newWorkflowCommand(app *application) *cobra.Command {
 		var authorized bool
 		observation := computer.NewObservation(func(context.Context, string) bool { return authorized && review.capture != nil }, func(context.Context) (image.Image, error) { return review.capture() })
 		tools := map[string]workflow.Tool{"computer.observe": observation.Tool(), "json.get": workflow.Field(), "json.string": workflow.Unquote(), "respond": app.responseTool()}
+		batch, err := app.configureDecisions(plan, tools, questions)
+		if err != nil {
+			return err
+		}
 		prog, err := workflow.Compile(plan, tools)
 		if err != nil {
 			return err
@@ -76,7 +83,7 @@ func newWorkflowCommand(app *application) *cobra.Command {
 				return err
 			}
 		}
-		review, err = app.reviewWorkflow(plan, tools, function, frame)
+		review, err = app.reviewWorkflow(plan, tools, function, frame, batch)
 		if err != nil {
 			return err
 		}
@@ -117,7 +124,7 @@ func newWorkflowCommand(app *application) *cobra.Command {
 			switch c.Tool {
 			case "json.get", "json.string":
 				return true
-			case "respond", "computer.observe":
+			case "respond", "computer.observe", "decisions":
 				return authorized
 			default:
 				return false
@@ -162,9 +169,9 @@ func (app *application) responseTool() workflow.Tool {
 		}
 		return nil
 	}, Run: func(ctx context.Context, c workflow.Call) (string, error) {
-		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		opts := append(app.workflowOptions(), httpguard.LimitJSONResponse(workflow.MaxValueBytes, 64<<10))
 		resp, err := app.client.Responses.New(ctx, responses.ResponseNewParams{Model: app.model, Store: openai.Bool(false), Instructions: openai.String(c.With), Input: responses.ResponseNewParamsInputUnion{OfString: openai.String(c.Input)}},
-			option.WithBaseURL(app.endpoint()), option.WithHTTPClient(client), option.WithMaxRetries(0), httpguard.LimitJSONResponse(workflow.MaxValueBytes, 64<<10))
+			opts...)
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
@@ -175,13 +182,16 @@ func (app *application) responseTool() workflow.Tool {
 	}}
 }
 
-func (app *application) reviewWorkflow(plan workflow.Plan, tools map[string]workflow.Tool, function, frame string) (workflowReview, error) {
-	review := workflowReview{Function: function, Steps: plan.Steps, Input: tools[plan.Steps[0].Tool].Input, Output: tools[plan.Steps[len(plan.Steps)-1].Tool].Output}
+func (app *application) reviewWorkflow(plan workflow.Plan, tools map[string]workflow.Tool, function, frame string, batch *decisions.Batch) (workflowReview, error) {
+	review := workflowReview{Decisions: batch, Function: function, Steps: plan.Steps, Input: tools[plan.Steps[0].Tool].Input, Output: tools[plan.Steps[len(plan.Steps)-1].Tool].Output}
 	for _, s := range plan.Steps {
 		if s.Tool == "respond" {
 			review.Endpoint = app.endpoint()
 			review.Model = app.model
 		}
+	}
+	if batch != nil {
+		review.Endpoint = app.endpoint()
 	}
 	if review.Output == computer.Screenshot {
 		var err error
@@ -201,4 +211,9 @@ func (app *application) reviewWorkflow(plan workflow.Plan, tools map[string]work
 	}
 
 	return review, nil
+}
+
+func (app *application) workflowOptions() []option.RequestOption {
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return []option.RequestOption{option.WithBaseURL(app.endpoint()), option.WithHTTPClient(client), option.WithMaxRetries(0)}
 }

@@ -3,9 +3,10 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/picatz/openai/internal/decisions"
-	"github.com/spf13/cobra"
 	"strings"
+
+	"github.com/picatz/openai/decisions"
+	"github.com/spf13/cobra"
 )
 
 func newDecisionsCommand(app *application) *cobra.Command {
