@@ -16,9 +16,11 @@ const maxPromptBytes = 16 << 20
 
 func newResponsesCommand(app *application) *cobra.Command {
 	cmd := &cobra.Command{Use: "responses [prompt]", Args: cobra.ArbitraryArgs, Short: "Manage the OpenAI Responses API", RunE: app.runResponses}
+	create := &cobra.Command{Use: "create [prompt]", Short: "Create a response (reads stdin when no prompt is given)", RunE: app.runCreate}
+	app.sessionAttachmentFlag(create)
 	cmd.AddCommand(
 		&cobra.Command{Use: "chat", Short: "Start a Responses chat", Args: cobra.NoArgs, RunE: app.runResponses},
-		&cobra.Command{Use: "create [prompt]", Short: "Create a response (reads stdin when no prompt is given)", RunE: app.runCreate},
+		create,
 		&cobra.Command{Use: "get <response-id>", Short: "Retrieve a stored response by ID", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 			resp, err := app.client.Responses.Get(cmd.Context(), args[0], responses.ResponseGetParams{})
 			if err != nil {

@@ -138,16 +138,17 @@ func newDotsCommand(app *application, open func() (dotStore, error), interactive
 			if err != nil {
 				return err
 			}
-			if interactive != nil && len(args) == 1 && app.output == "text" {
+			if !cmd.Flags().Changed("attach") && interactive != nil && len(args) == 1 && app.output == "text" {
 				return interactive(cmd, s)
 			}
-			prompt, err := readPrompt(cmd.Context(), cmd.InOrStdin(), args[1:])
+			prompt, err := readSessionInput(cmd, args[1:], s)
 			if err != nil {
 				return err
 			}
 			return app.sendSessionPrompt(cmd, s, store.Save, prompt)
 		},
 	}
+	attachmentFlag(chat)
 	var reveal bool
 	inspect := &cobra.Command{Use: "inspect <name>", Short: "Inspect settings and usage without revealing conversation text", Args: cobra.ExactArgs(1), PreRunE: prepare,
 		RunE: func(cmd *cobra.Command, args []string) error {

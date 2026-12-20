@@ -84,3 +84,47 @@ func TestDotFilesStayLocal(t *testing.T) {
 		t.Fatal("lost file or unexpected request")
 	}
 }
+
+func TestFileSelection(t *testing.T) {
+	dir := t.TempDir()
+	calls := 0
+	run := func(ok bool, input string, args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append(args, "--history-dir", dir), input, func(r *http.Request) (*http.Response, error) {
+			calls++
+			b, err := io.ReadAll(r.Body)
+			if err != nil || !strings.Contains(string(b), "selected-text") || !strings.Contains(string(b), "question") || strings.Contains(string(b), "unselected-text") {
+				t.Fatal("wrong files in request", err)
+			}
+			return fakeResponse(r, 200, "text/event-stream", "data: "+`{"type":"response.completed","response":`+responseFixture+"}\n\n"), nil
+		})
+		if (err == nil) != ok {
+			t.Fatal(args, err)
+		}
+		return strings.TrimSpace(out)
+	}
+	run(true, "", "dots", "create", "demo")
+	sid := run(true, run(true, "", "dots", "export", "demo"), "sessions", "import")
+	for _, target := range []struct{ group, id string }{{"dots", "demo"}, {"sessions", sid}} {
+		run(true, "selected-text", target.group, "files", "add", target.id, "notes")
+		run(true, "unselected-text", target.group, "files", "add", target.id, "other")
+	}
+	run(false, "", "responses", "create", "question", "--attach", "notes")
+	run(false, "", "dots", "chat", "demo", "question", "--attach", "../notes")
+	run(false, "", "dots", "chat", "demo", "question", "--attach", "notes", "--attach", "notes")
+	preview := run(true, "", "dots", "run", "demo", "question", "--attach", "notes", "--dry-run", "-o", "json")
+	if !strings.Contains(preview, `"attachments":["notes"]`) || strings.Contains(preview, "selected-text") || calls != 0 {
+		t.Fatal("unsafe preview")
+	}
+	run(true, "question", "responses", "create", "-", "--session", sid, "--attach", "notes")
+	run(true, "", "dots", "chat", "demo", "question", "--attach", "notes")
+	run(true, "", "dots", "create", "queued")
+	run(true, "selected-text", "dots", "files", "add", "queued", "notes")
+	run(true, "", "dots", "run", "queued", "question", "--attach", "notes", "--queue-only")
+	flags := confirmDelete(t, run(true, "", "dots", "files", "delete", "queued", "notes", "-o", "json"))
+	run(true, "", append([]string{"dots", "files", "delete", "queued", "notes"}, flags...)...)
+	run(true, "", "daemon", "serve", "--drain")
+	if calls != 3 {
+		t.Fatal(calls)
+	}
+}

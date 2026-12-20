@@ -13,7 +13,7 @@ func newChatCommand(app *application) *cobra.Command {
 		Args:  cobra.ArbitraryArgs,
 		Short: "Chat with the OpenAI API",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if _, _, tty := terminalFiles(cmd); tty && len(args) == 0 && app.output == "text" {
+			if _, _, tty := terminalFiles(cmd); !cmd.Flags().Changed("attach") && tty && len(args) == 0 && app.output == "text" {
 				return app.runTUI(cmd, conversation.Chat)
 			}
 			if app.sessionID != "" {
@@ -23,5 +23,6 @@ func newChatCommand(app *application) *cobra.Command {
 		},
 	}
 
+	app.sessionAttachmentFlag(chatCommand)
 	return chatCommand
 }
