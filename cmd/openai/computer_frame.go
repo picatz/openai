@@ -17,7 +17,7 @@ import (
 // were fingerprinted, and only after authorization.
 func readFrame(path string) (string, func() (image.Image, error), error) {
 	if path == "" {
-		return "", nil, errors.New("computer.observe requires --frame with a reviewed, redacted PNG")
+		return "", nil, errors.New("provide --frame with a reviewed, redacted PNG")
 	}
 	f, err := os.Open(path)
 	if err != nil {

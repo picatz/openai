@@ -2,10 +2,6 @@ package computer
 
 import (
 	"context"
-	"encoding/json"
-	"encoding/json/jsontext"
-
-	"github.com/openai/openai-go/v3/responses"
 	"github.com/picatz/openai/workflow"
 )
 
@@ -17,19 +13,7 @@ const Screenshot workflow.Kind = "computer.screenshot"
 // shared across runs. Create a fresh Observation for each new approval.
 func (o *Observation) Tool() workflow.Tool {
 	return workflow.Tool{Input: workflow.JSON, Output: Screenshot, Run: func(ctx context.Context, c workflow.Call) (string, error) {
-		b := []byte(c.Input)
-		var call responses.ResponseComputerToolCall
-		if o == nil || !jsontext.Value(b).IsValid() || json.Unmarshal(b, &call) != nil {
-			return "", ErrDenied
-		}
-		item, err := o.Observe(ctx, call)
-		if err != nil {
-			return "", err
-		}
-		data, err := json.Marshal(item)
-		if err != nil {
-			return "", err
-		}
-		return string(data), nil
+		data, err := o.ObserveJSON(ctx, []byte(c.Input))
+		return string(data), err
 	}}
 }
