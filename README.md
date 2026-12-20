@@ -450,6 +450,12 @@ openai dots import editor-copy < editor.json
 openai sessions export "$session_id" | openai sessions import
 ```
 
+To move saved text files too, opt in on both ends. This includes **all** local snapshots in the private JSON. Inspect untrusted archives before importing. File labels stay inside the conversation and never become filesystem paths.
+
+```sh
+openai dots export editor --include-files | openai dots import copy --include-files
+```
+
 Native `dots export` and `sessions export` accept `--file PATH`. The CLI creates a private temporary file, then links it into place without replacing existing data. Use a trusted directory on a filesystem with hard link support. Omit `--file` for JSON on stdout.
 
 Import creates a fresh ID for a session or requires an unused name for a Dot. Select the original endpoint. The file cannot change the destination. The same Dot format works with IndexedDB in browser hosts that supply stdin. Transcripts are limited to 8 MiB.

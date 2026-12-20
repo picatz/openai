@@ -88,3 +88,28 @@ func TestTranscriptFile(t *testing.T) {
 		t.Fatal("stdout mismatch", err)
 	}
 }
+
+func TestPortableFiles(t *testing.T) {
+	dir := t.TempDir()
+	run := func(ok bool, input string, args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append(args, "--history-dir", dir), input, func(*http.Request) (*http.Response, error) { t.Fatal("unexpected request"); return nil, nil })
+		if (err == nil) != ok {
+			t.Fatal(args, err)
+		}
+		return out
+	}
+	run(true, "", "dots", "create", "editor")
+	run(true, "private π\n", "dots", "files", "add", "editor", "a.txt")
+	archive := run(true, "", "dots", "export", "editor", "--include-files")
+	run(false, archive, "sessions", "import")
+	run(false, strings.Replace(archive, "a.txt", "../a", 1), "sessions", "import", "--include-files")
+	run(false, strings.Replace(archive, `"version":2`, `"version":1`, 1), "sessions", "import", "--include-files")
+	id := strings.TrimSpace(run(true, archive, "sessions", "import", "--include-files"))
+	if got := run(true, "", "sessions", "files", "read", id, "a.txt"); got != "private π\n" {
+		t.Fatal(got)
+	}
+	if strings.Contains(run(true, "", "sessions", "export", id), "private") {
+		t.Fatal("default export leaked snapshots")
+	}
+}

@@ -28,12 +28,16 @@ func (app *application) addHistoryCommands(parent *cobra.Command, named bool, op
 		export.Flags().StringVar(&file, "file", "-", "New transcript file, or - for stdout")
 	}
 	restore := &cobra.Command{Use: usage, Short: "Create a fresh conversation from trusted transcript JSON on stdin", Args: cobra.ExactArgs(count)}
+	for _, cmd := range []*cobra.Command{export, restore} {
+		cmd.Flags().Bool("include-files", false, "Transfer local text snapshots with this transcript")
+	}
 	run := func(cmd *cobra.Command, args []string) error {
 		for _, f := range []string{"session", "temporary", "legacy", "stream", "web-search", "model"} {
 			if cmd.Flags().Changed(f) {
 				return fmt.Errorf("--%s is unsupported for transcript transfers", f)
 			}
 		}
+		includeFiles, _ := cmd.Flags().GetBool("include-files")
 		store, err := open()
 		if err != nil {
 			return err
@@ -47,11 +51,11 @@ func (app *application) addHistoryCommands(parent *cobra.Command, named bool, op
 				if file == "" {
 					return errors.New("--file requires a new file path or -")
 				}
-				return writeNewFile(file, func(w io.Writer) error { return json.NewEncoder(w).Encode(s.Transcript()) })
+				return writeNewFile(file, func(w io.Writer) error { return json.NewEncoder(w).Encode(s.Transcript(includeFiles)) })
 			}
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(s.Transcript())
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(s.Transcript(includeFiles))
 		}
-		s, err := conversation.Import(cmd.InOrStdin(), app.endpoint())
+		s, err := conversation.Import(cmd.InOrStdin(), app.endpoint(), includeFiles)
 		if err != nil {
 			return err
 		}
