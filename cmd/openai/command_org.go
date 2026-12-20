@@ -141,6 +141,7 @@ func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command
 		group.AddCommand(list)
 		org.AddCommand(group)
 	}
+	addBillingCommands(org, app, &service)
 	return org
 }
 
