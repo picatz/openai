@@ -276,6 +276,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cancelRequest()
 			}
 			return m, tea.Quit
+		case "ctrl+d":
+			if m.input.Value() == "" && !m.busy && !m.choosing && !m.saving && !m.dirty {
+				return m, tea.Quit
+			}
 		case "ctrl+c":
 			if m.busy {
 				m.cancelRequest()

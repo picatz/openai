@@ -1,4 +1,4 @@
-// Package terminal contains input handling shared by the legacy terminal modes.
+// Package terminal contains input handling for Live.
 package terminal
 
 import (

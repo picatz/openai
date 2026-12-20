@@ -168,7 +168,7 @@ func TestLiveAndHTTPTimeoutHelp(t *testing.T) {
 		if err != nil || !strings.Contains(out, "HTTP API request timeout (0 disables; Live uses --duration)") || !strings.Contains(out, "(default 2m0s)") {
 			t.Fatalf("args=%v help=%q err=%v", args, out, err)
 		}
-		for _, name := range []string{"--legacy", "--temporary", "--history-dir", "--session"} {
+		for _, name := range []string{"--temporary", "--history-dir", "--session"} {
 			if !strings.Contains(out, name) {
 				t.Errorf("args=%v help does not list %s", args, name)
 			}

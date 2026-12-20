@@ -357,7 +357,7 @@ func TestCodexHelpDoesNotChangeOtherCommands(t *testing.T) {
 			target = []string{name}
 		}
 		before[name] = help(target...)
-		for _, flag := range []string{"--base-url", "--history-dir", "--temporary", "--session", "--stream", "--legacy", "--web-search"} {
+		for _, flag := range []string{"--base-url", "--history-dir", "--temporary", "--session", "--stream", "--web-search"} {
 			if !strings.Contains(before[name], flag) {
 				t.Fatalf("%q help lost root flag %s", name, flag)
 			}
@@ -373,15 +373,5 @@ func TestCodexHelpDoesNotChangeOtherCommands(t *testing.T) {
 		if after := help(target...); after != before[name] {
 			t.Fatalf("%q help changed after Codex help:\nbefore:\n%s\nafter:\n%s", name, before[name], after)
 		}
-	}
-}
-
-func TestLegacyCodexArgs(t *testing.T) {
-	args := legacyCodexArgs("  @codex   explain  a + b  ", "existing")
-	if args.Input != "explain  a + b" || args.Model != "" || args.ThreadID != "existing" || args.SandboxMode != "read-only" {
-		t.Fatalf("unexpected legacy Codex arguments: %+v", args)
-	}
-	if legacyCodexArgs("@codex   ", "").Input != "" {
-		t.Fatal("empty prompt should not start Codex")
 	}
 }

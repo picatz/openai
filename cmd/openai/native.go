@@ -24,7 +24,8 @@ func (app *application) platformOptions(cmd *cobra.Command) []option.RequestOpti
 }
 
 func (app *application) addCommands(root *cobra.Command) {
-	root.PersistentFlags().BoolVar(&app.legacy, "legacy", false, "Use the previous terminal interface and history")
+	root.PersistentFlags().BoolVar(&app.legacy, "legacy", false, "Retired terminal mode")
+	_ = root.PersistentFlags().MarkHidden("legacy")
 	root.PersistentFlags().BoolVarP(&app.temporary, "temporary", "t", false, "Do not save local session history")
 	root.PersistentFlags().StringVar(&app.historyDir, "history-dir", defaultHistoryDir(), "Local session history directory")
 	root.PersistentFlags().StringVar(&app.sessionID, "session", "", "Continue a local session ID, or use new to create one")
@@ -42,10 +43,7 @@ func terminalFiles(cmd *cobra.Command) (*os.File, *os.File, bool) {
 }
 
 func (app *application) runResponses(cmd *cobra.Command, args []string) error {
-	if in, out, interactive := terminalFiles(cmd); interactive && len(args) == 0 && app.output == "text" {
-		if app.legacy {
-			return startResponsesChat(cmd.Context(), &app.client, app.model, in, out)
-		}
+	if _, _, interactive := terminalFiles(cmd); interactive && len(args) == 0 && app.output == "text" {
 		return app.runTUI(cmd, conversation.Responses)
 	}
 	return app.runCreate(cmd, args)
