@@ -308,7 +308,8 @@ openai responses create 'Explain Go contexts' --events | jq -c '.type'
 openai responses create 'Explain Go contexts' --output json
 openai responses create 'Explain Go contexts' --stream --output json
 openai responses get resp_123 --output json
-openai responses delete resp_123
+openai responses delete resp_123          # local preview, no request
+openai responses delete resp_123 --apply  # permanent
 ```
 
 `--stream` prints text deltas as they arrive. With `--output json`, it emits one complete API response after successful completion, including usage and response ID. Failures go to stderr with a nonzero exit code; canceled commands exit with code 130. A truncated, failed, or incomplete stream is an error, even if partial text has already reached stdout.

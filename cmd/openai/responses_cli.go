@@ -9,8 +9,10 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/packages/ssestream"
 	"github.com/openai/openai-go/v3/responses"
+	"github.com/picatz/openai/internal/httpguard"
 	"github.com/spf13/cobra"
 )
 
@@ -43,22 +45,19 @@ func newResponsesCommand(app *application) *cobra.Command {
 		&cobra.Command{Use: "chat", Short: "Start a Responses chat", Args: cobra.NoArgs, RunE: app.runResponses},
 		create,
 		&cobra.Command{Use: "get <response-id>", Short: "Retrieve a stored response by ID", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-			resp, err := app.client.Responses.Get(cmd.Context(), args[0], responses.ResponseGetParams{})
+			if !responseID.MatchString(args[0]) {
+				return fmt.Errorf("invalid response ID")
+			}
+			resp, err := app.client.Responses.Get(cmd.Context(), args[0], responses.ResponseGetParams{}, httpguard.LimitJSONResponse(32<<20, 64<<10))
 			if err != nil {
 				return fmt.Errorf("get response: %w", err)
 			}
+			if resp == nil || resp.ID != args[0] {
+				return fmt.Errorf("unexpected response ID")
+			}
 			return writeResponse(cmd.OutOrStdout(), app.output, resp)
 		}},
-		&cobra.Command{Use: "delete <response-id>", Short: "Delete a stored response", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-			if err := app.client.Responses.Delete(cmd.Context(), args[0]); err != nil {
-				return fmt.Errorf("delete response: %w", err)
-			}
-			if app.output == "json" {
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"id": args[0], "deleted": true})
-			}
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "Deleted response %q\n", args[0])
-			return err
-		}},
+		app.deleteResponseCommand(),
 	)
 	return cmd
 }
@@ -220,4 +219,34 @@ func responseText(resp *responses.Response) string {
 		}
 	}
 	return text.String()
+}
+
+func (app *application) deleteResponseCommand() *cobra.Command {
+	var apply bool
+	cmd := &cobra.Command{Use: "delete <response-id>", Short: "Preview permanent deletion of a stored response", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		id := args[0]
+		if !responseID.MatchString(id) {
+			return fmt.Errorf("invalid response ID")
+		}
+		if app.sessionID != "" || app.temporary || app.stream || app.webSearch || cmd.Flags().Changed("model") {
+			return fmt.Errorf("responses delete does not accept inference or session options")
+		}
+		if apply {
+			if err := app.client.Responses.Delete(cmd.Context(), id, option.WithMaxRetries(0), httpguard.LimitResponse(1<<20, 64<<10)); err != nil {
+				return fmt.Errorf("delete response: %w", err)
+			}
+		}
+		out := cmd.OutOrStdout()
+		if app.output == "json" {
+			return json.NewEncoder(out).Encode(map[string]any{"id": id, "deleted": apply, "endpoint": app.endpoint()})
+		}
+		if !apply {
+			_, err := fmt.Fprintf(out, "Would permanently delete response %q at %s. Repeat with --apply to delete.\n", id, tableCell(app.endpoint()))
+			return err
+		}
+		_, err := fmt.Fprintf(out, "Deleted response %q\n", id)
+		return err
+	}}
+	cmd.Flags().BoolVar(&apply, "apply", false, "Permanently delete the stored response")
+	return cmd
 }
