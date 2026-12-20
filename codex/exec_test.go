@@ -10,7 +10,14 @@ func TestBuildEnvironment(t *testing.T) {
 	t.Setenv("OPENAI_BASE_URL", "existing")
 	t.Setenv("CODEX_API_KEY", "existing")
 
+	t.Setenv("CHATGPT_ADMIN_KEY", "private")
+	t.Setenv("OPENAI_PROFILE_DEV_API_KEY", "private")
 	env := buildEnvironment("https://example.com", "test-key")
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "CHATGPT_ADMIN_KEY=") || strings.HasPrefix(kv, "OPENAI_PROFILE_DEV_API_KEY=") {
+			t.Fatal("unrelated credentials passed to Codex")
+		}
+	}
 
 	assertEnvContains := func(key, expected string) {
 		t.Helper()

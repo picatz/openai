@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/picatz/openai/internal/childenv"
 )
 
 // processCloseGrace gives an app-server that observes stdin EOF a brief chance
@@ -54,6 +56,7 @@ func startProcess(ctx context.Context, directory string) (*processPipe, error) {
 	}
 	cmd := exec.Command(path, "app-server")
 	cmd.Dir = directory
+	cmd.Env = childenv.Filter(cmd.Environ())
 	return startProcessCommand(ctx, cmd)
 }
 
