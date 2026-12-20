@@ -4,6 +4,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -43,15 +45,8 @@ func Import(r io.Reader, endpoint string, includeFiles bool) (Session, error) {
 	if endpoint == "" || t.Endpoint != endpoint {
 		return Session{}, errors.New("transcript belongs to a different endpoint")
 	}
-	messages := t.Messages
-	if len(messages) > 0 && messages[0].Role == "system" {
-		messages = messages[1:]
-	}
-	for len(messages) > 0 {
-		if len(messages) < 2 || messages[0].Role != "user" || messages[1].Role != "assistant" {
-			return Session{}, errors.New("expected complete user and assistant turns")
-		}
-		messages = messages[2:]
+	if _, err := completeTurns(t.Messages); err != nil {
+		return Session{}, err
 	}
 	s := New(t.API, endpoint, t.Model)
 	if t.Version == 2 && !includeFiles {
@@ -63,4 +58,39 @@ func Import(r io.Reader, endpoint string, includeFiles bool) (Session, error) {
 	}
 	s.Messages = t.Messages
 	return s, nil
+}
+
+// completeTurns excludes the optional leading instructions.
+func completeTurns(messages []Message) ([]Message, error) {
+	if len(messages) > 0 && messages[0].Role == "system" {
+		messages = messages[1:]
+	}
+	for i := 0; i < len(messages); i += 2 {
+		if i+1 >= len(messages) || messages[i].Role != "user" || messages[i+1].Role != "assistant" {
+			return nil, errors.New("expected complete user and assistant turns")
+		}
+	}
+	return messages, nil
+}
+
+// Fork keeps the instructions and the latest n exchanges. Zero means all.
+// A fresh identity prevents replay state from reintroducing omitted history.
+func (s Session) Fork(n int, includeFiles bool) (Session, error) {
+	if n < 0 {
+		return Session{}, errors.New("negative turn count")
+	}
+	turns, err := completeTurns(s.Messages)
+	if err != nil {
+		return Session{}, err
+	}
+	fork := New(s.API, s.Endpoint, s.Model)
+	fork.Messages = slices.Clone(s.Messages[:len(s.Messages)-len(turns)])
+	if n > 0 && n < len(turns)/2 {
+		turns = turns[len(turns)-2*n:]
+	}
+	fork.Messages = append(fork.Messages, turns...)
+	if includeFiles {
+		fork.Files = maps.Clone(s.Files)
+	}
+	return fork, nil
 }

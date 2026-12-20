@@ -186,3 +186,26 @@ func TestDotBackup(t *testing.T) {
 		t.Fatal("published partial archive")
 	}
 }
+
+func TestRecentSessionFork(t *testing.T) {
+	dir := t.TempDir()
+	run := func(input string, args ...string) (string, error) {
+		out, _, err := executeTest(t, append(append([]string{"sessions"}, args...), "--history-dir", dir), input, func(*http.Request) (*http.Response, error) { t.Fatal("unexpected network"); return nil, nil })
+		return strings.TrimSpace(out), err
+	}
+	id, err := run(`{"version":1,"api":"chat","model":"example","endpoint":"https://api.openai.com/v1/","messages":[{"role":"system","content":"rule"},{"role":"user","content":"old"},{"role":"assistant","content":"old reply"},{"role":"user","content":"recent"},{"role":"assistant","content":"latest"}]}`, "import")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run("", "fork", id, "--last-turns", "0"); err == nil {
+		t.Fatal("accepted zero")
+	}
+	fork, err := run("", "fork", id, "--last-turns", "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := run("", "export", fork)
+	if err != nil || strings.Contains(out, "old") || !strings.Contains(out, "rule") || !strings.Contains(out, "recent") || !strings.Contains(out, "latest") {
+		t.Fatal(out, err)
+	}
+}
