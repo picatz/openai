@@ -37,7 +37,7 @@ func (app *application) addProfiles(root *cobra.Command) {
 	root.Flags().String("profile", "", help)
 	for _, c := range root.Commands() {
 		switch c.Name() {
-		case "responses", "chat", "models", "decisions", "image", "audio", "live", "sessions", "dots", "daemon", "doctor", "storage":
+		case "responses", "chat", "models", "files", "decisions", "image", "audio", "live", "sessions", "dots", "daemon", "doctor", "storage":
 			c.PersistentFlags().String("profile", "", help)
 		}
 	}

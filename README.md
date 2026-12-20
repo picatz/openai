@@ -145,6 +145,19 @@ Use `--project` to check project roles separately from organization roles. Ident
 
 Each call fetches one page of 1–100 items. For users and projects, check `has_more` and pass `last_id` as the next `--after` value. Treat output as private, especially user email addresses. Avoid exporting admin credentials into a long-lived shell or worker.
 
+## Remote API files
+
+Use the Files API on the selected endpoint. Local `sessions files` and `dots files` use separate storage. Native commands support `--profile`.
+
+```sh
+openai files list --purpose batch --limit 20 -o json
+openai files get "$id"
+openai files read "$id" | jq -c .
+openai files download "$id" --file results.jsonl
+```
+
+List prints one page of tab-separated ID, bytes, purpose and filename. Use `--after ID` with the last ID to continue. JSON preserves the server's pagination fields. Read and download stream the same raw bytes (up to 512 MiB) when the provider allows content access. Avoid printing untrusted bytes to a terminal. Native `--file` publishes a complete download in a trusted directory without replacing an existing file. It requires hard link support.
+
 ## Discover API models
 
 ```sh
