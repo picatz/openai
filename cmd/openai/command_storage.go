@@ -13,6 +13,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/picatz/openai/internal/conversation"
 	"github.com/spf13/cobra"
 )
 
@@ -32,54 +33,10 @@ type historyUsage struct {
 	Total    fileUsage `json:"total"`
 }
 
-// Inspect known history locations without opening transcripts, following
-// symlinks or creating directories. Include all ChatGPT account subtrees.
+// Count regular files without opening transcripts.
 func measureHistory(ctx context.Context, root string) (historyUsage, error) {
 	var usage historyUsage
-	if root == "" {
-		return usage, errors.New("specify a history directory")
-	}
-	root = filepath.Clean(root)
-	info, err := os.Lstat(root)
-	if errors.Is(err, os.ErrNotExist) {
-		return usage, nil
-	}
-	if err != nil {
-		return usage, err
-	}
-	if !info.IsDir() {
-		return usage, errors.New("history must be a directory, not a symlink or file")
-	}
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if root == path || d.Type()&fs.ModeSymlink != 0 {
-			return nil
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		parts := strings.Split(filepath.ToSlash(rel), "/")
-		if parts[0] == "chatgpt" || parts[0] == "profiles" {
-			if len(parts) <= 2 {
-				return nil
-			}
-			parts = parts[2:]
-		}
-		if d.IsDir() {
-			if len(parts) == 1 && parts[0] == "dots" {
-				return nil
-			}
-			if parts[0] == "dot-runs" && (len(parts) <= 2 || len(parts) == 3 && (parts[2] == "pending" || parts[2] == "history")) {
-				return nil
-			}
-			return fs.SkipDir
-		}
+	err := walkHistory(ctx, root, func(path string, parts []string, d fs.DirEntry) error {
 		var bucket *fileUsage
 		ext := filepath.Ext(d.Name())
 		switch {
@@ -109,9 +66,56 @@ func measureHistory(ctx context.Context, root string) (historyUsage, error) {
 	return usage, err
 }
 
+func walkHistory(ctx context.Context, root string, visit func(string, []string, fs.DirEntry) error) error {
+	if root == "" {
+		return errors.New("specify a history directory")
+	}
+	root = filepath.Clean(root)
+	info, err := os.Lstat(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return errors.New("history must be a directory, not a symlink or file")
+	}
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if root == path || d.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		parts := strings.Split(filepath.ToSlash(rel), "/")
+		if parts[0] == "chatgpt" || parts[0] == "profiles" {
+			if len(parts) <= 2 {
+				return nil
+			}
+			parts = parts[2:]
+		}
+		if d.IsDir() {
+			if len(parts) == 1 && parts[0] == "dots" {
+				return nil
+			}
+			if parts[0] == "dot-runs" && (len(parts) <= 2 || len(parts) == 3 && (parts[2] == "pending" || parts[2] == "history")) {
+				return nil
+			}
+			return fs.SkipDir
+		}
+		return visit(path, parts, d)
+	})
+}
 func newStorageCommand(app *application) *cobra.Command {
-	group := &cobra.Command{Use: "storage", Short: "Inspect local conversation and run data"}
-	group.AddCommand(&cobra.Command{Use: "inspect", Short: "Count files and logical bytes across this history directory", Args: cobra.NoArgs,
+	group := &cobra.Command{Use: "storage", Short: "Inspect local conversation and run data",
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			for _, f := range []string{"base-url", "model", "session", "temporary", "legacy", "web-search", "stream", "timeout"} {
 				if cmd.Flags().Changed(f) {
@@ -123,6 +127,8 @@ func newStorageCommand(app *application) *cobra.Command {
 			}
 			return app.selectProfile(cmd)
 		},
+	}
+	group.AddCommand(app.newStorageCheck(), &cobra.Command{Use: "inspect", Short: "Count files and logical bytes across this history directory", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			u, err := measureHistory(cmd.Context(), app.historyDir)
 			if err != nil {
@@ -144,4 +150,66 @@ func newStorageCommand(app *application) *cobra.Command {
 			return w.Flush()
 		}})
 	return group
+}
+
+// Read each record independently so one damaged file cannot hide other records.
+func (app *application) newStorageCheck() *cobra.Command {
+	var details bool
+	cmd := &cobra.Command{Use: "check", Short: "Check saved sessions and Dots offline without modifying them", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		var report struct {
+			Checked int      `json:"checked"`
+			Invalid int      `json:"invalid"`
+			Paths   []string `json:"invalid_paths,omitempty"`
+		}
+		err := walkHistory(cmd.Context(), app.historyDir, func(path string, parts []string, d fs.DirEntry) error {
+			if filepath.Ext(d.Name()) != ".json" {
+				return nil
+			}
+			store := &conversation.Store{Dir: filepath.Dir(path)}
+			switch {
+			case len(parts) == 2 && parts[0] == "dots":
+				store = conversation.NamedStore(store.Dir)
+			case len(parts) == 1:
+			default:
+				return nil
+			}
+			report.Checked++
+			_, err := store.Load(strings.TrimSuffix(d.Name(), ".json"))
+			if err != nil {
+				report.Invalid++
+				if details {
+					rel, err := filepath.Rel(app.historyDir, path)
+					if err != nil {
+						return err
+					}
+					report.Paths = append(report.Paths, filepath.ToSlash(rel))
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		out := cmd.OutOrStdout()
+		if app.output == "json" {
+			err = json.NewEncoder(out).Encode(report)
+		} else {
+			_, err = fmt.Fprintf(out, "Checked %d records, %d unreadable or invalid\n", report.Checked, report.Invalid)
+			for _, path := range report.Paths {
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintf(out, "%q\n", path)
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if report.Invalid > 0 {
+			return errors.New("history check failed (use --details for affected paths)")
+		}
+		return nil
+	}}
+	cmd.Flags().BoolVar(&details, "details", false, "Include relative paths of invalid records")
+	return cmd
 }

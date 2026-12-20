@@ -410,6 +410,9 @@ To remove a local transcript, preview with `openai sessions delete ID` or `opena
 
 ### Inspect local storage
 
+Run `openai storage check -o json` to check whether saved sessions and Dots can be loaded. It reports counts, continues past damaged records, and exits nonzero on failure. Add `--details` for relative paths or `--profile NAME` to narrow the scan. It skips symlinks and run logs. Back up the directory before repairs. You can export a healthy session by ID even if another file prevents listing.
+
+
 `openai storage inspect` reports file counts and logical bytes in the selected history directory, including its ChatGPT accounts and API profiles. Use `--profile NAME` to count a single API profile even if its endpoint is no longer configured. Use `--history-dir` to select another root and `-o json` for scripts. It counts regular files by location and extension without reading their contents. It skips symlinks and excludes credentials, browser storage and legacy caches. A missing directory reports zero usage.
 
 ### Recover older Pebble chat history
