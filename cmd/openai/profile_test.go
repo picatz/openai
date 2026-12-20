@@ -106,3 +106,32 @@ func TestProfileRejectsRedirect(t *testing.T) {
 		t.Fatal("accepted redirect")
 	}
 }
+
+func TestProfileDiagnostics(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("OPENAI_PROFILE_TEST_BASE_URL", "")
+	t.Setenv("OPENAI_PROFILE_TEST_API_KEY", "")
+	t.Setenv("OPENAI_API_KEY", "ambient")
+	run := func(ok bool, args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append(args, "--profile", "test", "--history-dir", dir, "-o", "json"), "", nil)
+		if (err == nil) != ok || strings.Contains(out, "ambient") || strings.Contains(out, "private-value") {
+			t.Fatal("unexpected diagnostics", err)
+		}
+		return out
+	}
+	if out := run(false, "doctor"); !strings.Contains(out, "OPENAI_PROFILE_TEST_BASE_URL") {
+		t.Fatal("no missing endpoint diagnostic")
+	}
+	if out := run(true, "storage", "inspect"); !strings.Contains(out, `"total":{"files":0`) {
+		t.Fatal(out)
+	}
+	t.Setenv("OPENAI_PROFILE_TEST_BASE_URL", "https://example.test")
+	run(false, "doctor", "--require", "api-key")
+	t.Setenv("OPENAI_PROFILE_TEST_API_KEY", "private-value")
+	run(true, "doctor", "--require", "api-key")
+	run(true, "dots", "create", "test")
+	if out := run(true, "storage", "inspect"); !strings.Contains(out, `"dots":{"files":1`) {
+		t.Fatal(out)
+	}
+}

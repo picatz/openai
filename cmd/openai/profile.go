@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"net"
 	"net/http"
@@ -20,11 +21,13 @@ import (
 
 var profileName = regexp.MustCompile(`^[a-z][a-z0-9]{0,31}$`)
 
-func (app *application) apiEnv(key string) string {
+func (app *application) apiEnv(key string) string { return os.Getenv(app.apiEnvName(key)) }
+
+func (app *application) apiEnvName(key string) string {
 	if app.profile != "" {
-		return os.Getenv("OPENAI_PROFILE_" + strings.ToUpper(app.profile) + "_" + key)
+		return "OPENAI_PROFILE_" + strings.ToUpper(app.profile) + "_" + key
 	}
-	return os.Getenv("OPENAI_" + key)
+	return "OPENAI_" + key
 }
 
 // Only inference commands and their local history share API profiles. Admin,
@@ -34,42 +37,61 @@ func (app *application) addProfiles(root *cobra.Command) {
 	root.Flags().String("profile", "", help)
 	for _, c := range root.Commands() {
 		switch c.Name() {
-		case "responses", "chat", "models", "decisions", "image", "audio", "live", "sessions", "dots", "daemon":
+		case "responses", "chat", "models", "decisions", "image", "audio", "live", "sessions", "dots", "daemon", "doctor", "storage":
 			c.PersistentFlags().String("profile", "", help)
 		}
 	}
 	prepare := root.PersistentPreRunE
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
-		if cmd.Flags().Changed("profile") {
-			name, _ := cmd.Flags().GetString("profile")
-			if !profileName.MatchString(name) || !filepath.IsLocal(name) {
-				return errors.New("use a local profile name of 1–32 lowercase letters and digits starting with a letter")
+		if err := app.selectProfile(cmd); err != nil {
+			return err
+		}
+		if app.profile != "" {
+			if err := app.checkProfileEndpoint(); err != nil {
+				return err
 			}
-			if cmd.Flags().Changed("base-url") || cmd.Flags().Changed("chatgpt") {
-				return errors.New("--profile cannot be combined with --base-url or --chatgpt")
-			}
-			app.profile = name
 			app.newClient = app.profileClient
-			app.baseURL = app.apiEnv("BASE_URL")
-			if !validBaseURL(app.baseURL) {
-				return errors.New("set a valid OPENAI_PROFILE_" + strings.ToUpper(name) + "_BASE_URL")
-			}
-			u, _ := url.Parse(app.baseURL)
-			if u.Scheme != "https" && u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback() {
-				return errors.New("profiles require HTTPS outside loopback")
-			}
-			if !cmd.Root().PersistentFlags().Changed("model") {
-				app.model = app.apiEnv("MODEL")
-				if app.model == "" {
-					app.model = defaultTextModel
-				}
-			}
-			if app.historyDir != "" {
-				app.historyDir = filepath.Join(app.historyDir, "profiles", name)
-			}
 		}
 		return prepare(cmd, args)
 	}
+}
+
+// Select history even when the endpoint is missing. Storage inspection and
+// diagnostics must still work with an incomplete profile.
+func (app *application) selectProfile(cmd *cobra.Command) error {
+	if !cmd.Flags().Changed("profile") {
+		return nil
+	}
+	name, _ := cmd.Flags().GetString("profile")
+	if !profileName.MatchString(name) || !filepath.IsLocal(name) {
+		return errors.New("use a local profile name of 1–32 lowercase letters and digits starting with a letter")
+	}
+	if cmd.Flags().Changed("base-url") || cmd.Flags().Changed("chatgpt") {
+		return errors.New("--profile cannot be combined with --base-url or --chatgpt")
+	}
+	app.profile = name
+	app.baseURL = app.apiEnv("BASE_URL")
+	if !cmd.Root().PersistentFlags().Changed("model") {
+		app.model = cmp.Or(app.apiEnv("MODEL"), defaultTextModel)
+	}
+	if app.historyDir != "" {
+		app.historyDir = filepath.Join(app.historyDir, "profiles", name)
+	}
+	return nil
+}
+
+func (app *application) checkProfileEndpoint() error {
+	if app.profile == "" {
+		return nil
+	}
+	if !validBaseURL(app.baseURL) {
+		return errors.New("set a valid " + app.apiEnvName("BASE_URL"))
+	}
+	u, _ := url.Parse(app.baseURL)
+	if u.Scheme != "https" && u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback() {
+		return errors.New("profiles require HTTPS outside loopback")
+	}
+	return nil
 }
 
 // Build services directly. NewClient would also import unscoped API keys,

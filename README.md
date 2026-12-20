@@ -56,7 +56,7 @@ go build -o ./picatz-openai ./cmd/openai
 go run ./examples/offline ./picatz-openai
 ```
 
-The [example](examples/offline/main.go) starts a temporary loopback API, runs diagnostics and model discovery, submits a two-turn Dot and checks the final reply. It uses synthetic credentials and isolated history, prints the commands and JSON result, then cleans up. A successful run exits with code zero. No paid API calls or installed model are required.
+The [example](examples/offline/main.go) starts a temporary loopback API, runs diagnostics and model discovery under a dedicated profile, submits a two-turn Dot, checks the final reply and reports storage usage. It uses synthetic credentials and isolated history, prints the commands and JSON result, then cleans up. A successful run exits with code zero. No paid API calls or installed model are required.
 
 ## Compose commands with pipes
 
@@ -246,10 +246,12 @@ Use a native profile to keep a local endpoint separate from your default API key
 ```sh
 export OPENAI_PROFILE_LAB_BASE_URL=http://127.0.0.1:8080/v1
 export OPENAI_PROFILE_LAB_MODEL=local-model
+openai doctor --profile lab --require endpoint
 openai models list --profile lab
 openai chat --profile lab 'Explain this compiler error'
 openai dots create editor --profile lab
 openai dots list --profile lab
+openai storage inspect --profile lab
 ```
 
 Set `OPENAI_PROFILE_LAB_API_KEY`, `OPENAI_PROFILE_LAB_ORG_ID` and `OPENAI_PROFILE_LAB_PROJECT_ID` only when needed. Use a secret manager for keys. Without a profile key the request is anonymous. Profiles ignore the default key, custom headers, endpoint and project. The endpoint is required, uses HTTPS outside loopback and cannot be overridden with `--base-url`. Explicit `--model` takes precedence over the profile text model.
@@ -399,6 +401,10 @@ Import creates a fresh ID for a session or requires an unused name for a Dot. Se
 
 To remove a local transcript, preview with `openai sessions delete ID` or `openai dots delete NAME`. Repeat with `--apply --if-revision N` using the displayed revision. Export first if you want a backup. This does not cancel work, remove separate run logs or delete remote data. Stop any older worker before upgrading.
 
+### Inspect local storage
+
+`openai storage inspect` reports file counts and logical bytes in the selected history directory, including its ChatGPT accounts and API profiles. Use `--profile NAME` to count a single API profile even if its endpoint is no longer configured. Use `--history-dir` to select another root and `-o json` for scripts. It counts regular files by location and extension without reading their contents. It skips symlinks and excludes credentials, browser storage and legacy caches. A missing directory reports zero usage.
+
 ### Recover older Pebble chat history
 
 Close older clients and back up `~/.openai-cli-chat-pebble-storage-cache`. From a checkout, run the separate read-only exporter with the original trusted API endpoint. It creates a new private directory and never overwrites an existing one.
@@ -410,7 +416,6 @@ openai sessions import < "$HOME/openai-recovered/turn-00000001.json"
 ```
 
 The old cache did not reliably separate accounts, endpoints or conversations. Each file contains a single saved text turn with its model. Check which turns belong to the selected endpoint before using them. Keep the original cache until you have verified the results. An interrupted export can leave a partial directory. Choose a fresh destination to retry.
-
 
 ## Codex
 
@@ -439,12 +444,6 @@ go build ./cmd/openai
 The default suite is hermetic: API calls use synthetic transports and Codex process tests execute the test binary as a fake helper. No API key, installed Codex, microphone, or paid model access is needed. CI runs those checks on Linux, macOS, and Windows.
 
 Historical live integration examples are separately gated. Running them requires both the `integration` build tag and `OPENAI_LIVE_TESTS=1`, plus deliberately configured credentials and installed Git and Codex executables. They can incur charges and let Codex change a temporary local test repository. They are not part of CI. Never enable them merely to run the normal test suite.
-
-This modernization is staged: the CLI/SDK/test foundations and Bubble Tea interface precede provider proxy and newer API capabilities. Live-service and real-device verification is separate from mock coverage.
-
-### Inspect local storage
-
-`openai storage inspect` reports file counts and logical bytes in the selected history directory, including its ChatGPT accounts. Use `--history-dir` to select another root and `-o json` for scripts. It counts regular files by location and extension without reading their contents. It skips symlinks and excludes credentials, browser storage and legacy caches. A missing directory reports zero usage.
 
 ## Decisions (public beta)
 
