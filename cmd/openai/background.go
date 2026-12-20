@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"github.com/picatz/openai/hosted"
 	"regexp"
+	"time"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
@@ -62,5 +65,24 @@ func (app *application) addBackgroundCommands(parent *cobra.Command) {
 		return err
 	}
 	submit.RunE, cancel.RunE = run, run
-	parent.AddCommand(submit, cancel)
+	var waitLimit time.Duration
+	wait := &cobra.Command{Use: "wait <response-id>", Short: "Poll until completion without cancelling remote work on interrupt", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		if app.stream || app.sessionID != "" || app.webSearch || app.temporary || app.plan || waitLimit <= 0 {
+			return errors.New("wait requires a positive --wait-timeout and no session, search or stream flags")
+		}
+		ctx, cancel := context.WithTimeout(cmd.Context(), waitLimit)
+		defer cancel()
+		r, err := hosted.Wait(ctx, &app.client.Responses, args[0])
+		if err != nil {
+			return err
+		}
+		if app.output == "json" || r.Status == "completed" {
+			if err := writeResponse(cmd.OutOrStdout(), app.output, r); err != nil {
+				return err
+			}
+		}
+		return responseError(r)
+	}}
+	wait.Flags().DurationVar(&waitLimit, "wait-timeout", 30*time.Minute, "Overall polling deadline, independent of per-request --timeout")
+	parent.AddCommand(submit, cancel, wait)
 }
