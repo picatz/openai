@@ -41,6 +41,7 @@ func newWorkspaceCommand(app *application, transport http.RoundTripper) *cobra.C
 	var limit int
 	root.PersistentFlags().StringVar(&id, "workspace", os.Getenv("CHATGPT_WORKSPACE_ID"), "ChatGPT workspace UUID (CHATGPT_WORKSPACE_ID)")
 	addDirectory(root, app, transport, &id)
+	root.AddCommand(newUsageLimitsCommand(app, transport, &id))
 	for _, action := range []string{"list", "get", "pause", "resume"} {
 		var apply bool
 		write := action == "pause" || action == "resume"
@@ -143,4 +144,45 @@ func newWorkspaceCommand(app *application, transport http.RoundTripper) *cobra.C
 		dots.AddCommand(cmd)
 	}
 	return root
+}
+
+func newUsageLimitsCommand(app *application, transport http.RoundTripper, id *string) *cobra.Command {
+	return &cobra.Command{Use: "limits", Short: "Show default monthly usage caps for workspace users", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		admin, err := workspace.NewAdmin(*id, os.Getenv("CHATGPT_ADMIN_KEY"), transport)
+		if err != nil {
+			return err
+		}
+		ctx := cmd.Context()
+		if app.timeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, app.timeout)
+			defer cancel()
+		}
+		limits, err := admin.UsageLimits(ctx)
+		if err != nil {
+			return err
+		}
+		out := cmd.OutOrStdout()
+		if app.output == "json" {
+			return json.NewEncoder(out).Encode(limits)
+		}
+		if len(limits.Default) == 0 {
+			_, err = fmt.Fprintln(out, "No default reported")
+			return err
+		}
+		for _, l := range limits.Default {
+			switch {
+			case l.Amount != nil:
+				_, err = fmt.Fprintln(out, l.Amount.Amount, l.Amount.Unit)
+			case l.Credits != nil:
+				_, err = fmt.Fprintln(out, *l.Credits, "credit")
+			default:
+				_, err = fmt.Fprintln(out, "unlimited")
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}}
 }

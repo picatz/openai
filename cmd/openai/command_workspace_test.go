@@ -82,3 +82,29 @@ func TestWorkspaceSafety(t *testing.T) {
 		t.Fatal(err, calls)
 	}
 }
+
+func TestUsageLimits(t *testing.T) {
+	t.Setenv("CHATGPT_ADMIN_KEY", "limits-only")
+	for _, tc := range []struct{ limit, want string }{
+		{`{"limit_amount":{"amount":"125.50","unit":"usd"},"limit":3137,"type":"limited"}`, `"125.50"`},
+		{`{"limit":0}`, `"limit":0`},
+		{`{"limit":null,"type":"unlimited"}`, `"unlimited"`},
+		{`{"limit":null,"type":"limited"}`, ""},
+		{`{"limit":0,"type":"unlimited"}`, ""},
+		{`{"limit_amount":{"amount":"1.1","unit":"credit"},"limit":null}`, ""},
+	} {
+		out, err := workspaceCall(t, func(r *http.Request) (*http.Response, error) {
+			if r.Method != "GET" || r.URL.String() != "https://api.chatgpt.com/v1/manage/workspaces/"+testWorkspace+"/usage_limits/workspace" || r.Header.Get("Authorization") != "Bearer limits-only" {
+				t.Fatal(r.Method, r.URL)
+			}
+			return fakeResponse(r, 200, "application/json", `{"id":"`+testWorkspace+`","default_user_monthly_usage_limit":[`+tc.limit+`]}`), nil
+		}, "limits")
+		if tc.want == "" {
+			if err == nil || out != "" {
+				t.Fatal(tc.limit, out, err)
+			}
+		} else if err != nil || !strings.Contains(out, tc.want) {
+			t.Fatal(tc.limit, out, err)
+		}
+	}
+}
