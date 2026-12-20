@@ -158,6 +158,14 @@ openai files download "$id" --file results.jsonl
 
 List prints one page of tab-separated ID, bytes, purpose and filename. Use `--after ID` with the last ID to continue. JSON preserves the server's pagination fields. Read and download stream the same raw bytes (up to 512 MiB) when the provider allows content access. Avoid printing untrusted bytes to a terminal. Native `--file` publishes a complete download in a trusted directory without replacing an existing file. It requires hard link support.
 
+Upload reads binary stdin (up to 16 MiB) and prints the ID, or metadata with `-o json`. The name is a label. Upload sends data to the selected API project and may incur storage charges. Files can persist until deleted. Check the preview carefully since deleting a file also removes it from vector stores.
+
+```sh
+id=$(openai files upload --name notes.txt < notes.txt)
+openai files delete "$id"           # preview only
+openai files delete "$id" --apply   # permanent
+```
+
 ## Discover API models
 
 ```sh
