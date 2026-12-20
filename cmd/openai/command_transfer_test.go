@@ -3,6 +3,8 @@
 package main
 
 import (
+	"archive/tar"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -136,5 +138,51 @@ func TestSessionSearchFork(t *testing.T) {
 	other := run("", "fork", id, "--include-files")
 	if run("", "files", "read", other, "notes.txt") != "private" {
 		t.Fatal("missing file")
+	}
+}
+
+func TestDotBackup(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(t.TempDir(), "dots.tar")
+	run := func(ok bool, input string, args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append(append([]string{"dots"}, args...), "--history-dir", dir), input, func(*http.Request) (*http.Response, error) { t.Fatal("network"); return nil, nil })
+		if (err == nil) != ok {
+			t.Fatal(args, err)
+		}
+		return out
+	}
+	run(true, "", "create", "editor")
+	run(true, "", "create", "other", "--base-url", "https://other.invalid")
+	run(true, "private", "files", "add", "editor", "a")
+	run(true, "", "backup", "--file", path, "--include-files")
+	run(false, "", "backup", "--file", path)
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	tr := tar.NewReader(f)
+	h, err := tr.Next()
+	if err != nil || h.Name != "editor.json" || h.Mode != 0600 {
+		t.Fatal(h, err)
+	}
+	data, err := io.ReadAll(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tr.Next(); err != io.EOF {
+		t.Fatal(err)
+	}
+	run(true, string(data), "import", "copy", "--include-files")
+	if run(true, "", "files", "read", "copy", "a") != "private" {
+		t.Fatal("lost snapshot")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "dots", "bad.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run(false, "", "backup", "--file", path+".bad")
+	if _, err := os.Stat(path + ".bad"); !os.IsNotExist(err) {
+		t.Fatal("published partial archive")
 	}
 }
