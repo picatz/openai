@@ -83,6 +83,8 @@ openai workspace groups members "$group_id"
 
 The user list excludes inactive users and service accounts. Check group membership separately for group managers and deactivated members. Keep these results private. Pass `next` as `--page` on the same command while `has_more` is true. The CLI translates between user IDs and directory cursors.
 
+With `chatgpt.enterprise.usage_limit.read`, `openai workspace limits -o json` shows default monthly user caps. Prefer the exact `limit_amount` over the legacy credit equivalent. An absent default differs from an explicit unlimited cap. Group and user overrides can change the effective cap.
+
 ## Personal ChatGPT Dots
 
 Use the native CLI or the [workspace Go package](workspace) for [ChatGPT Admin API](https://chatgpt.com/public/admin/api-reference) operations. Local `openai dots` conversations remain on your device. The commands below manage real personal Dots in the selected ChatGPT workspace.
