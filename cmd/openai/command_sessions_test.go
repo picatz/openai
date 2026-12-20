@@ -4,11 +4,12 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/picatz/openai/internal/conversation"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/picatz/openai/internal/conversation"
 )
 
 func TestSessionPromptAndEndpointAffinity(t *testing.T) {
@@ -84,5 +85,44 @@ func TestSessionsCommandsNeedNoAPI(t *testing.T) {
 		if err != nil || !json.Valid([]byte(out)) {
 			t.Fatalf("out=%q err=%v", out, err)
 		}
+	}
+}
+
+func TestSessionListForScripts(t *testing.T) {
+	store := conversation.Store{Dir: t.TempDir()}
+	run := func(args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append([]string{"sessions", "list", "--history-dir", store.Dir}, args...), "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := run("--ids-only", "-o", "json"); got != "[]\n" {
+		t.Fatal(got)
+	}
+	for range 2 {
+		s := conversation.New(conversation.Chat, "https://private.invalid", "model")
+		s.Messages = []conversation.Message{{Role: "user", Content: "private\ttext\x1b[2J\n"}}
+		if err := store.Save(&s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := store.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := run("--ids-only", "--limit", "1"); got != rows[0].ID+"\n" {
+		t.Fatal(got)
+	}
+	want, _ := json.Marshal([]string{rows[0].ID, rows[1].ID})
+	if got := run("--ids-only", "-o", "json"); got != string(want)+"\n" {
+		t.Fatal(got)
+	}
+	if got := run("--limit", "1"); strings.Contains(got, "\x1b") || strings.Count(got, "\t") != 3 || strings.Count(got, "\n") != 1 {
+		t.Fatal(got)
+	}
+	if _, _, err := executeTest(t, []string{"sessions", "list", "--limit", "0"}, "", nil); err == nil {
+		t.Fatal("accepted zero limit")
 	}
 }

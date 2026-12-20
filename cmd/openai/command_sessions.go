@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/picatz/openai/internal/conversation"
@@ -79,32 +78,7 @@ func newSessionsCommand(app *application) *cobra.Command {
 		}
 		return &conversation.Store{Dir: app.historyDir}, nil
 	})
-	cmd.AddCommand(&cobra.Command{Use: "list", Short: "List local sessions", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
-		sessions, err := (conversation.Store{Dir: app.historyDir}).List()
-		if err != nil {
-			return err
-		}
-		type summary struct {
-			ID       string           `json:"id"`
-			API      conversation.API `json:"api"`
-			Model    string           `json:"model"`
-			Title    string           `json:"title"`
-			Endpoint string           `json:"endpoint"`
-		}
-		rows := make([]summary, 0, len(sessions))
-		for _, s := range sessions {
-			rows = append(rows, summary{s.ID, s.API, s.Model, s.Title(), s.Endpoint})
-		}
-		if app.output == "json" {
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(rows)
-		}
-		for _, s := range rows {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\t%s\t%s\n", s.ID, s.API, s.Model, strings.ReplaceAll(s.Title, "\n", " ")); err != nil {
-				return err
-			}
-		}
-		return nil
-	}}, &cobra.Command{Use: "show <id>", Short: "Show a saved local conversation", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	cmd.AddCommand(newSessionListCommand(app), &cobra.Command{Use: "show <id>", Short: "Show a saved local conversation", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		s, err := (conversation.Store{Dir: app.historyDir}).Load(args[0])
 		if err != nil {
 			return err
@@ -137,4 +111,60 @@ func (app *application) runSessionPrompt(cmd *cobra.Command, args []string, api 
 		return app.sendSessionPrompt(cmd, session, nil, prompt)
 	}
 	return app.sendSessionPrompt(cmd, session, store.Save, prompt)
+}
+
+func newSessionListCommand(app *application) *cobra.Command {
+	var limit int
+	var idsOnly bool
+	cmd := &cobra.Command{Use: "list", Short: "List local sessions, most recently updated first", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		if cmd.Flags().Changed("limit") && limit < 1 {
+			return fmt.Errorf("--limit must be positive")
+		}
+		if app.historyDir == "" {
+			return fmt.Errorf("missing history directory")
+		}
+		sessions, err := (conversation.Store{Dir: app.historyDir}).List()
+		if err != nil {
+			return err
+		}
+		if limit > 0 && limit < len(sessions) {
+			sessions = sessions[:limit]
+		}
+		out := cmd.OutOrStdout()
+		if app.output == "json" {
+			if idsOnly {
+				ids := make([]string, len(sessions))
+				for i, s := range sessions {
+					ids[i] = s.ID
+				}
+				return json.NewEncoder(out).Encode(ids)
+			}
+			type summary struct {
+				ID       string           `json:"id"`
+				API      conversation.API `json:"api"`
+				Model    string           `json:"model"`
+				Title    string           `json:"title"`
+				Endpoint string           `json:"endpoint"`
+			}
+			rows := make([]summary, 0, len(sessions))
+			for _, s := range sessions {
+				rows = append(rows, summary{s.ID, s.API, s.Model, s.Title(), s.Endpoint})
+			}
+			return json.NewEncoder(out).Encode(rows)
+		}
+		for _, s := range sessions {
+			if idsOnly {
+				_, err = fmt.Fprintln(out, s.ID)
+			} else {
+				_, err = fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", s.ID, s.API, tableCell(s.Model), tableCell(s.Title()))
+			}
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	}}
+	cmd.Flags().IntVar(&limit, "limit", 0, "Show at most this many sessions (default all)")
+	cmd.Flags().BoolVar(&idsOnly, "ids-only", false, "Print only session IDs, one per line or as a JSON array")
+	return cmd
 }
