@@ -113,7 +113,7 @@ func (app *application) runCommands() []*cobra.Command {
 	}}
 	show := &cobra.Command{Use: "show [id]", Short: "Show all saved replies for a run (default latest)", Args: cobra.MaximumNArgs(1), RunE: app.inspectRun}
 	wait := &cobra.Command{Use: "wait [id]", Short: "Wait for a run and print its final reply (default latest)", Args: cobra.MaximumNArgs(1), RunE: app.inspectRun}
-	return []*cobra.Command{submit, list, show, wait, cancel}
+	return []*cobra.Command{submit, list, show, wait, cancel, app.pruneRuns()}
 }
 
 func (app *application) inspectRun(cmd *cobra.Command, args []string) error {

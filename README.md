@@ -333,6 +333,8 @@ Use the same history directory, endpoint, organization and project, or the same 
 
 A worker survives closing the terminal while the machine and user session stay active. After reboot or forced exit, start a worker to process pending jobs. Interrupted runs are never retried automatically. Inspect saved replies and Dot history before resubmitting.
 
+Preview expired logs with `openai dots prune editor --before 2025-01-01T00:00:00Z`. Omit the Dot name to include all Dots in this queue. Repeat with the same cutoff and `--apply` to permanently remove finished run metadata, prompts and replies. This leaves pending work and conversation history intact. If interrupted, rerun with the same cutoff.
+
 ## Interactive chat and local sessions
 
 The responsive Bubble Tea v2 UI has a multiline composer, scrollback, request status, response IDs, token usage, and a local session picker.
