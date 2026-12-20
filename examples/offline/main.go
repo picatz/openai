@@ -48,10 +48,15 @@ func demo() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	run := func(args ...string) (string, error) {
+		args = append(args, "--profile", "demo")
 		fmt.Println("$ openai", strings.Join(args, " "))
 		cmd := exec.CommandContext(ctx, exe, args...)
 		cmd.Dir = dir
-		cmd.Env = []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "APPDATA=" + dir, "USERPROFILE=" + dir, "OPENAI_BASE_URL=" + server.URL + "/v1/", "OPENAI_MODEL=demo", "OPENAI_API_KEY=offline"}
+		cmd.Env = []string{
+			"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "APPDATA=" + dir, "USERPROFILE=" + dir,
+			"OPENAI_PROFILE_DEMO_BASE_URL=" + server.URL + "/v1/", "OPENAI_PROFILE_DEMO_MODEL=demo",
+			"OPENAI_PROFILE_DEMO_API_KEY=offline", "OPENAI_API_KEY=unrelated",
+		}
 		var out bytes.Buffer
 		cmd.Stdout = &out
 		cmd.Stderr = os.Stderr
@@ -76,11 +81,18 @@ func demo() error {
 	if answer != "Turn 2: Revise" {
 		return fmt.Errorf("unexpected final answer %q", answer)
 	}
-	_, err = run("dots", "show", id, "-o", "json")
+	if _, err = run("dots", "show", id, "-o", "json"); err != nil {
+		return err
+	}
+	_, err = run("storage", "inspect", "-o", "json")
 	return err
 }
 
 func reply(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer offline" {
+		http.Error(w, "expected demo credentials", http.StatusUnauthorized)
+		return
+	}
 	var req struct {
 		Messages []struct{ Role, Content string }
 	}

@@ -38,7 +38,7 @@ func newDoctorCommand(app *application) *cobra.Command {
 					return fmt.Errorf("--%s is not supported by doctor", flag)
 				}
 			}
-			return nil
+			return app.selectProfile(cmd)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			checks := app.diagnostics()
@@ -92,7 +92,9 @@ func newDoctorCommand(app *application) *cobra.Command {
 func (app *application) diagnostics() []diagnostic {
 	checks := []diagnostic{{"platform", "ok", runtime.GOOS + "/" + runtime.GOARCH + " " + runtime.Version()}}
 	add := func(name, status, message string) { checks = append(checks, diagnostic{name, status, message}) }
-	switch {
+	switch err := app.checkProfileEndpoint(); {
+	case err != nil:
+		add("endpoint", "error", err.Error())
 	case !validBaseURL(app.endpoint()):
 		add("endpoint", "error", "Use an HTTP(S) base URL without credentials, query or fragment.")
 	case app.endpoint() == "https://api.openai.com/v1/":
@@ -111,10 +113,11 @@ func (app *application) diagnostics() []diagnostic {
 	} else {
 		add("model", "ok", "Model selected. Availability unverified.")
 	}
-	if strings.TrimSpace(os.Getenv("OPENAI_API_KEY")) != "" {
-		add("api-key", "ok", "OPENAI_API_KEY set. Validity unverified.")
+	keyName := app.apiEnvName("API_KEY")
+	if strings.TrimSpace(app.apiEnv("API_KEY")) != "" {
+		add("api-key", "ok", keyName+" set. Validity unverified.")
 	} else {
-		add("api-key", "optional", "Set OPENAI_API_KEY for API access.")
+		add("api-key", "optional", "Set "+keyName+" for API access.")
 	}
 	dir, err := chatgpt.Directory()
 	ready := false

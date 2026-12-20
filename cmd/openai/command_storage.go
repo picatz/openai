@@ -121,7 +121,7 @@ func newStorageCommand(app *application) *cobra.Command {
 			if app.output != "text" && app.output != "json" {
 				return errors.New("output must be text or json")
 			}
-			return nil
+			return app.selectProfile(cmd)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			u, err := measureHistory(cmd.Context(), app.historyDir)
