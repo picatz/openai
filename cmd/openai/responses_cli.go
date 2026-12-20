@@ -15,7 +15,7 @@ import (
 const maxPromptBytes = 16 << 20
 
 func newResponsesCommand(app *application) *cobra.Command {
-	cmd := &cobra.Command{Use: "responses [prompt]", Args: cobra.ArbitraryArgs, Short: "Manage the OpenAI Responses API", RunE: app.runResponses}
+	cmd := &cobra.Command{Use: "responses [-- prompt]", Args: explicitPrompt, Short: "Manage the OpenAI Responses API", RunE: app.runResponses}
 	create := &cobra.Command{Use: "create [prompt]", Short: "Create a response (reads stdin when no prompt is given)"}
 	create.Flags().Bool("events", false, "Stream Responses events as JSON Lines (one-shot only)")
 	create.RunE = func(cmd *cobra.Command, args []string) error {
