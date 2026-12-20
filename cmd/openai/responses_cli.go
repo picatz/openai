@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"runtime"
 	"strings"
 
 	"github.com/openai/openai-go/v3"
@@ -18,6 +19,9 @@ const maxPromptBytes = 16 << 20
 func newResponsesCommand(app *application) *cobra.Command {
 	cmd := &cobra.Command{Use: "responses [-- prompt]", Args: explicitPrompt, Short: "Manage the OpenAI Responses API", RunE: app.runResponses}
 	create := &cobra.Command{Use: "create [prompt]", Short: "Create a response (reads stdin when no prompt is given)"}
+	if runtime.GOARCH != "wasm" {
+		create.Flags().String("schema", "", "Request a strict JSON object using a local schema file")
+	}
 	create.Flags().Bool("events", false, "Stream Responses events as JSON Lines (one-shot only)")
 	create.RunE = func(cmd *cobra.Command, args []string) error {
 		events, _ := cmd.Flags().GetBool("events")
@@ -27,6 +31,9 @@ func newResponsesCommand(app *application) *cobra.Command {
 			}
 			app.stream = true
 			app.output = "jsonl"
+		}
+		if cmd.Flags().Changed("schema") {
+			return app.createStructured(cmd, args)
 		}
 		return app.runCreate(cmd, args)
 	}

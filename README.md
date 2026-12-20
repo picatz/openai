@@ -280,6 +280,16 @@ For [streaming events](https://developers.openai.com/api/docs/guides/streaming-r
 
 One-shot creation sets `store: false`. Retrieval requires an available response ID. Web search is off by default for one-shot requests; add `--web-search` to enable it. The new interactive Responses chat also uses `store: false`, keeps native output items for same-endpoint replay, and only enables web search when requested.
 
+### Structured output
+
+```sh
+openai responses create --schema examples/structured/summary.json "Summarize the following text..." | jq -r .summary
+```
+
+A native one-shot request sends the schema to the endpoint and emits only the resulting JSON object. Streaming, sessions and web search are unavailable in this mode. Refusals, incomplete responses and invalid JSON fail without printing partial output. The provider enforces the JSON Schema subset. Validate business constraints locally before acting on any result.
+
+In Go, pass a schema from `structured.ReadSchema(r)` to `structured.Generate[Summary](ctx, &client.Responses, model, prompt, schema)`. A tagged struct rejects unknown fields. Check required values separately.
+
 ### Hosted background responses
 
 Use [background mode](https://developers.openai.com/api/docs/guides/background) with an API project. The server continues working when your terminal closes. Keep the returned ID and use the same endpoint and project to retrieve it. No local worker runs.
