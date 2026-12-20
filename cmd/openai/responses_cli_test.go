@@ -40,9 +40,9 @@ func TestCreateResponseCommands(t *testing.T) {
 		args          []string
 		input, prompt string
 	}{
-		{"root argument", []string{"hello", "there"}, "unused", "hello there"},
+		{"root argument", []string{"--", "hello", "there"}, "unused", "hello there"},
 		{"root pipe", nil, "piped\ninput", "piped\ninput"},
-		{"responses argument", []string{"responses", "hello"}, "", "hello"},
+		{"responses argument", []string{"responses", "--", "hello"}, "", "hello"},
 		{"create pipe", []string{"responses", "create"}, "input", "input"},
 		{"stdin sentinel", []string{"responses", "create", "-"}, "input", "input"},
 		{"chat pipe", []string{"responses", "chat"}, "input", "input"},
@@ -87,7 +87,7 @@ func TestResponseGetRetrieves(t *testing.T) {
 
 func TestInvalidInputNeverRequests(t *testing.T) {
 	for _, args := range [][]string{
-		{}, {"responses", "get"}, {"responses", "get", "a", "b"}, {"responses", "delete"},
+		{}, {"fiels", "list"}, {"responses", "waIt", "resp_example"}, {"bad", "--", "private"}, {"responses", "get"}, {"responses", "get", "a", "b"}, {"responses", "delete"},
 		{"--output", "yaml", "hello"}, {"--timeout", "-1s", "hello"}, {"--base-url", "file:///tmp", "hello"},
 		{"--base-url", "https://user:pass@example.com/v1", "hello"}, {"--model", "", "hello"},
 	} {
@@ -120,8 +120,8 @@ func TestConfigurationPrecedence(t *testing.T) {
 		args        []string
 		host, model string
 	}{
-		{[]string{"hello"}, "current.invalid", "configured-model"},
-		{[]string{"--base-url", "https://flag.invalid/v1/", "--model", "flag-model", "hello"}, "flag.invalid", "flag-model"},
+		{[]string{"--", "hello"}, "current.invalid", "configured-model"},
+		{[]string{"--base-url", "https://flag.invalid/v1/", "--model", "flag-model", "--", "hello"}, "flag.invalid", "flag-model"},
 	} {
 		_, _, err := executeTest(t, tc.args, "", func(r *http.Request) (*http.Response, error) {
 			var body map[string]any
@@ -136,7 +136,7 @@ func TestConfigurationPrecedence(t *testing.T) {
 		}
 	}
 	t.Setenv("OPENAI_BASE_URL", "")
-	_, _, err := executeTest(t, []string{"hello"}, "", func(r *http.Request) (*http.Response, error) {
+	_, _, err := executeTest(t, []string{"--", "hello"}, "", func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "legacy.invalid" {
 			t.Errorf("url=%s", r.URL)
 		}
@@ -161,7 +161,7 @@ func TestResponseStreaming(t *testing.T) {
 		{"error", event(`{"type":"error","message":"synthetic error"}`), "text", "", "synthetic error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out, _, err := executeTest(t, []string{"hello", "--stream", "--output", tc.format}, "", func(r *http.Request) (*http.Response, error) {
+			out, _, err := executeTest(t, []string{"--stream", "--output", tc.format, "--", "hello"}, "", func(r *http.Request) (*http.Response, error) {
 				return fakeResponse(r, 200, "text/event-stream", tc.body), nil
 			})
 			if out != tc.want {
@@ -181,7 +181,7 @@ func TestOutputFailurePropagates(t *testing.T) {
 	cmd := newRootCommand(option.WithAPIKey("synthetic-key"), option.WithHTTPClient(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return fakeResponse(r, 200, "application/json", responseFixture), nil
 	})}))
-	cmd.SetArgs([]string{"hello"})
+	cmd.SetArgs([]string{"--", "hello"})
 	cmd.SetOut(brokenWriter{})
 	if err := cmd.ExecuteContext(t.Context()); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("err=%v", err)
@@ -196,7 +196,7 @@ func TestRequestCancellation(t *testing.T) {
 		<-r.Context().Done()
 		return nil, r.Context().Err()
 	})}))
-	cmd.SetArgs([]string{"hello"})
+	cmd.SetArgs([]string{"--", "hello"})
 	cmd.SetOut(io.Discard)
 	if err := cmd.ExecuteContext(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err=%v", err)
@@ -209,7 +209,7 @@ func TestRunExitCodes(t *testing.T) {
 		cancel bool
 		code   int
 	}{
-		{[]string{"--help"}, false, 0}, {[]string{"--invalid"}, false, 1}, {[]string{"hello"}, true, 130},
+		{[]string{"--help"}, false, 0}, {[]string{"--invalid"}, false, 1}, {[]string{"--", "hello"}, true, 130},
 	} {
 		ctx, cancel := context.WithCancel(t.Context())
 		if tc.cancel {

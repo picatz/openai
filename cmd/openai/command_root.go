@@ -39,12 +39,8 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	app := &application{newClient: openai.NewClient, model: cmp.Or(os.Getenv("OPENAI_MODEL"), defaultTextModel),
 		baseURL: cmp.Or(os.Getenv("OPENAI_BASE_URL"), os.Getenv("OPENAI_API_URL"))}
 	root := &cobra.Command{
-		Use: "openai [prompt]", Args: cobra.ArbitraryArgs, Short: "OpenAI CLI", SilenceUsage: true, SilenceErrors: true,
+		Use: "openai [-- prompt]", Args: explicitPrompt, Short: "OpenAI CLI", SilenceUsage: true, SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			// Retired commands must never fall through to prompt submission.
-			if cmd == cmd.Root() && len(args) > 0 && args[0] == "workflow" && cmd.ArgsLenAtDash() != 0 {
-				return fmt.Errorf("workflow was removed; use tools, computer or decisions directly")
-			}
 			if app.legacy && cmd.Name() != "live" {
 				return fmt.Errorf("--legacy was retired; use chat or responses and see tools/pebble-export for history recovery")
 			}
@@ -114,4 +110,16 @@ func offlineFlags(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("output must be text or json")
 	}
 	return nil
+}
+
+// A command group cannot distinguish a typo from free-form text. Require an
+// explicit boundary before sending positional input to the model.
+func explicitPrompt(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 || cmd.ArgsLenAtDash() == 0 || len(args) == 1 && args[0] == "-" {
+		return nil
+	}
+	if cmd == cmd.Root() && args[0] == "workflow" {
+		return fmt.Errorf("workflow was removed; use tools, computer or decisions directly")
+	}
+	return fmt.Errorf("unknown command, see %s --help or use openai responses create or -- before a prompt", cmd.CommandPath())
 }

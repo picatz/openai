@@ -62,6 +62,9 @@ The [example](examples/offline/main.go) starts a temporary loopback API, runs di
 
 ## Compose commands with pipes
 
+Use `openai responses create "prompt"` or `openai -- "prompt"` for positional text. Bare `openai` and `openai responses` still accept piped input or open interactive chat. Both now reject unrecognized commands before making a request. Put flags before `--`.
+
+
 Use stdin for input, stdout for results, and `-o json` for structured output. For example, extract a ticket locally and send only its text for classification. In Bash, enable `pipefail` so a failed stage fails the pipeline.
 
 ```bash
