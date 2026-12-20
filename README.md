@@ -373,6 +373,8 @@ openai sessions export "$session_id" | openai sessions import
 
 Import creates a fresh ID for a session or requires an unused name for a Dot. Select the original endpoint. The file cannot change the destination. The same Dot format works with IndexedDB in browser hosts that supply stdin. Transcripts are limited to 8 MiB.
 
+To remove a local transcript on native systems, preview with `openai sessions delete ID` or `openai dots delete NAME`. Repeat with `--apply --if-revision N` using the displayed revision. Export first if you want a backup. This does not cancel work, remove separate run logs or delete remote data. Stop any older worker before upgrading.
+
 ## Codex
 
 Run a foreground turn with a separately installed and authenticated [Codex CLI](https://github.com/openai/codex):

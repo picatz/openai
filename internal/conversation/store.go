@@ -144,19 +144,16 @@ func (s Store) Save(session *Session) error {
 	if !info.IsDir() {
 		return fmt.Errorf("history directory must not be a symlink or file")
 	}
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	unlock, err := lockSession(path)
 	if err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return fmt.Errorf("session is locked by another writer; if no CLI is running, remove %s.lock", session.ID)
-		}
 		return err
 	}
-	defer func() { lock.Close(); os.Remove(path + ".lock") }()
+	defer unlock()
 	current, err := s.Load(session.ID)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err == nil && current.Revision != session.Revision || errors.Is(err, os.ErrNotExist) && session.Revision != 0 {
+	if err == nil && (current.Revision != session.Revision || !current.Created.Equal(session.Created)) || errors.Is(err, os.ErrNotExist) && session.Revision != 0 {
 		return ErrConflict
 	}
 	next, data, err := encodeNext(session)
@@ -199,4 +196,43 @@ func encodeNext(session *Session) (Session, []byte, error) {
 		return Session{}, nil, fmt.Errorf("session exceeds 8 MiB")
 	}
 	return next, data, nil
+}
+
+func lockSession(path string) (func(), error) {
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("session is locked by another writer; if no CLI is running, remove %s.lock", filepath.Base(path))
+		}
+		return nil, err
+	}
+	return func() { lock.Close(); os.Remove(path + ".lock") }, nil
+}
+
+// Delete only removes the exact record inspected by the caller.
+func (s Store) Delete(expected Session) error {
+	path, err := s.path(expected.ID)
+	if err != nil {
+		return err
+	}
+	dir, err := os.Lstat(s.Dir)
+	if err != nil {
+		return err
+	}
+	if !dir.IsDir() {
+		return errors.New("invalid history directory")
+	}
+	unlock, err := lockSession(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	current, err := s.Load(expected.ID)
+	if err != nil {
+		return err
+	}
+	if current.Revision != expected.Revision || !current.Created.Equal(expected.Created) {
+		return ErrConflict
+	}
+	return os.Remove(path)
 }

@@ -131,6 +131,9 @@ func (app *application) backgroundStep() dotrun.Step {
 		if err != nil {
 			return dotrun.Outcome{Failure: "cannot read Dot history"}
 		}
+		if (!job.DotCreated.IsZero() && !s.Created.Equal(job.DotCreated)) || (job.DotCreated.IsZero() && !job.QueuedAt.IsZero() && s.Created.After(job.QueuedAt)) {
+			return dotrun.Outcome{Failure: "Dot was replaced after submission"}
+		}
 		if job.Revision != 0 && s.Revision != job.Revision {
 			return dotrun.Outcome{Failure: "Dot changed since review; preview the run again"}
 		}

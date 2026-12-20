@@ -40,7 +40,7 @@ func (app *application) runCommands() []*cobra.Command {
 		if err != nil {
 			return err
 		}
-		job := dotrun.Job{Dot: s.ID, Model: s.Model, API: s.API, Timeout: app.timeout, WebSearch: app.webSearch, Revision: revision}
+		job := dotrun.Job{DotCreated: s.Created, Dot: s.ID, Model: s.Model, API: s.API, Timeout: app.timeout, WebSearch: app.webSearch, Revision: revision}
 		prompts := append([]string{prompt}, follow...)
 		if dryRun {
 			if err := job.Validate(prompts); err != nil {
