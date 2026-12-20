@@ -3,6 +3,7 @@
 package main
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -49,5 +50,44 @@ func TestRemoteFileProfile(t *testing.T) {
 	cmd.SetArgs([]string{"files", "list", "--profile", "dev"})
 	if err := cmd.ExecuteContext(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestStreamFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "input.jsonl")
+	if err := os.WriteFile(path, []byte("test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 17<<20); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := executeTest(t, []string{"files", "upload", "--file", path, "--purpose", "batch"}, "", func(r *http.Request) (*http.Response, error) {
+		if r.ContentLength < 17<<20 || r.GetBody != nil || r.Header.Get("Authorization") != "Bearer synthetic-key" {
+			t.Fatal("unexpected request")
+		}
+		reader, err := r.MultipartReader()
+		if err != nil {
+			t.Fatal(err)
+		}
+		part, err := reader.NextPart()
+		if err != nil {
+			t.Fatal(err)
+		}
+		purpose, err := io.ReadAll(part)
+		if err != nil || string(purpose) != "batch" {
+			t.Fatal(string(purpose), err)
+		}
+		part, err = reader.NextPart()
+		if err != nil || part.FileName() != "input.jsonl" {
+			t.Fatal(err)
+		}
+		n, err := io.Copy(io.Discard, part)
+		if err != nil || n != 17<<20 {
+			t.Fatal(n, err)
+		}
+		return fakeResponse(r, 200, "application/json", fileFixture), nil
+	})
+	if err != nil || out != "file-X\n" {
+		t.Fatal(err, out)
 	}
 }
