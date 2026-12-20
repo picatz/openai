@@ -417,17 +417,14 @@ The default is `gpt-6-luna`, the model currently documented for the public beta.
 
 ### Ask multiple questions in one request
 
-The [triage workflow](examples/workflow/triage.json) selects just the ticket text from an input object. Its `decisions` step evaluates a predicate, a choice and a score together. The operator supplies the [question batch](examples/workflow/questions.json), including its own model. `--model` selects the model for `respond` steps only.
+Pipe one text input to `decisions batch`. The [question file](examples/decisions/questions.json) specifies a model and a mix of predicate, choice and score questions. An explicit `--model` overrides the file.
 
 ```sh
-openai workflow check examples/workflow/triage.json --questions examples/workflow/questions.json
-# Review the questions and destination before setting APPROVAL.
-printf '%s' '{"ticket":"I was charged twice","internal_id":"excluded"}' |
-  openai workflow run examples/workflow/triage.json --questions examples/workflow/questions.json \
-    --approve "$APPROVAL" -o json
+printf '%s' 'I was charged twice' |
+  openai decisions batch --questions examples/decisions/questions.json -o json
 ```
 
-The complete Decisions response is JSON. Match answers by name and handle refusals. Keep authorization independent of model predictions. In Go, use [decisions.Create](decisions/decisions.go) for one request or register [decisions.Batch.Tool](decisions/workflow.go) with the workflow runner. Both use your configured OpenAI SDK client.
+Match answers by name and handle refusals. In Go, use [decisions.DecodeBatch](decisions/batch.go) and pass `batch.Request(text)` to [decisions.Create](decisions/decisions.go) with your configured SDK client.
 
 ## File audio
 

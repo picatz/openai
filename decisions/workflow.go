@@ -11,12 +11,6 @@ import (
 	"github.com/picatz/openai/workflow"
 )
 
-// Batch fixes the model and questions independently of the input evidence.
-type Batch struct {
-	Model     string     `json:"model"`
-	Questions []Question `json:"questions"`
-}
-
 // Tool snapshots a batch and returns the full validated Decisions response
 // as JSON. A refusal is an answer. Model estimates never authorize a tool.
 func (b Batch) Tool(client *openai.Client, opts ...option.RequestOption) (workflow.Tool, error) {
