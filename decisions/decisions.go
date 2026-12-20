@@ -1,6 +1,5 @@
 // Package decisions is a narrow adapter for the public-beta Decisions endpoint.
-// The pinned Go SDK has no generated Decisions service; Client.Post preserves its
-// authentication, base URL, retries, error handling and cancellation semantics.
+// It validates text questions and answers while preserving the full response.
 // Reference: https://developers.openai.com/api/docs/guides/decisions
 package decisions
 
@@ -11,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/option"
 	"github.com/picatz/openai/internal/httpguard"
 )
 
@@ -51,8 +51,12 @@ func (r Request) Validate() error {
 	if strings.TrimSpace(r.Model) == "" || strings.TrimSpace(r.Input) == "" || len(r.Questions) == 0 {
 		return fmt.Errorf("model, input, and at least one question are required")
 	}
+	return validateQuestions(r.Questions)
+}
+
+func validateQuestions(questions []Question) error {
 	names := map[string]bool{}
-	for _, q := range r.Questions {
+	for _, q := range questions {
 		if strings.TrimSpace(q.Name) == "" || strings.TrimSpace(q.Instructions) == "" {
 			return fmt.Errorf("question name and instructions are required")
 		}
@@ -93,13 +97,20 @@ func (r Request) Validate() error {
 	}
 	return nil
 }
-func Create(ctx context.Context, client *openai.Client, req Request) (Result, error) {
+
+// Create posts one batch of questions and validates each answer by name.
+// Use Result.Raw to access full distributions and additional response fields.
+func Create(ctx context.Context, client *openai.Client, req Request, opts ...option.RequestOption) (Result, error) {
+	if client == nil {
+		return Result{}, fmt.Errorf("missing Decisions client")
+	}
 	var result Result
 	if err := req.Validate(); err != nil {
 		return result, err
 	}
 	var raw json.RawMessage
-	if err := client.Post(ctx, "decisions", req, &raw, httpguard.LimitJSONResponse(8<<20, 1<<20)); err != nil {
+	opts = append(opts[:len(opts):len(opts)], httpguard.LimitJSONResponse(8<<20, 1<<20))
+	if err := client.Post(ctx, "decisions", req, &raw, opts...); err != nil {
 		return result, fmt.Errorf("create decision: %w", err)
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {

@@ -415,6 +415,20 @@ openai decisions score 'The service is unavailable' --question 'How severe is th
 
 The default is `gpt-6-luna`, the model currently documented for the public beta. Predicate values are probabilities, choice values select one supplied option, and scores are probability-weighted averages of zero-based level indices. JSON output retains the complete probability distributions and unknown response fields. Confidence is a model estimate, not a guarantee; validate thresholds against your own labeled data. Availability and beta behavior can change; see the [official Decisions guide](https://developers.openai.com/api/docs/guides/decisions).
 
+### Ask multiple questions in one request
+
+The [triage workflow](examples/workflow/triage.json) selects just the ticket text from an input object. Its `decisions` step evaluates a predicate, a choice and a score together. The operator supplies the [question batch](examples/workflow/questions.json), including its own model. `--model` selects the model for `respond` steps only.
+
+```sh
+openai workflow check examples/workflow/triage.json --questions examples/workflow/questions.json
+# Review the questions and destination before setting APPROVAL.
+printf '%s' '{"ticket":"I was charged twice","internal_id":"excluded"}' |
+  openai workflow run examples/workflow/triage.json --questions examples/workflow/questions.json \
+    --approve "$APPROVAL" -o json
+```
+
+The complete Decisions response is JSON. Match answers by name and handle refusals. Keep authorization independent of model predictions. In Go, use [decisions.Create](decisions/decisions.go) for one request or register [decisions.Batch.Tool](decisions/workflow.go) with the workflow runner. Both use your configured OpenAI SDK client.
+
 ## File audio
 
 ```sh

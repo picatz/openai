@@ -1,0 +1,28 @@
+{
+  "model": "gpt-6-luna",
+  "questions": [
+    {
+      "name": "blocked",
+      "type": "predicate",
+      "instructions": "Is the customer unable to proceed?"
+    },
+    {
+      "name": "team",
+      "type": "choice",
+      "instructions": "Which team should review this ticket?",
+      "choices": [
+        {"value": "billing", "description": "Invoices, payment issues and refunds"},
+        {"value": "support", "description": "Technical help and other product issues"}
+      ]
+    },
+    {
+      "name": "impact",
+      "type": "score",
+      "instructions": "Estimate the impact of the issue.",
+      "levels": [
+        {"label": "low", "description": "Cosmetic problem or minor inconvenience"},
+        {"label": "high", "description": "Work is blocked"}
+      ]
+    }
+  ]
+}
