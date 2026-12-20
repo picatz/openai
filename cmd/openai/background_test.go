@@ -72,3 +72,25 @@ func TestHostedWait(t *testing.T) {
 		})
 	}
 }
+
+func TestResumeEvents(t *testing.T) {
+	for _, args := range [][]string{{"watch", "resp_test", "--after", "0"}, {"submit", "hi", "--events"}} {
+		const event = `{"type":"response.completed","sequence_number":1,"response":` + responseFixture + `}`
+		out, _, err := executeTest(t, append([]string{"responses"}, args...), "", func(r *http.Request) (*http.Response, error) {
+			if args[0] == "watch" {
+				if r.Method != "GET" || r.URL.Path != "/v1/responses/resp_test" || r.URL.Query().Get("starting_after") != "0" || r.URL.Query().Get("stream") != "true" || r.ContentLength > 0 {
+					t.Fatal(r.URL, r.ContentLength)
+				}
+			} else {
+				var b map[string]any
+				if json.NewDecoder(r.Body).Decode(&b) != nil || b["stream"] != true || b["background"] != true {
+					t.Fatal(b)
+				}
+			}
+			return fakeResponse(r, 200, "text/event-stream", "data: "+event+"\n\n"), nil
+		})
+		if err != nil || out != event+"\n" {
+			t.Fatal(err, out)
+		}
+	}
+}

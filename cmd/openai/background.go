@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/picatz/openai/hosted"
+	"net/http"
 	"regexp"
 	"time"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/responses"
+	"github.com/picatz/openai/hosted"
 	"github.com/picatz/openai/internal/httpguard"
 	"github.com/spf13/cobra"
 )
@@ -21,19 +22,24 @@ func (app *application) addBackgroundCommands(parent *cobra.Command) {
 	var persistent bool
 	submit := &cobra.Command{Use: "submit [prompt]", Short: "Start a hosted background response and print its ID (temporary server storage)", Args: cobra.ArbitraryArgs}
 	submit.Flags().BoolVar(&persistent, "persistent", false, "Request beta persistent reasoning with the hosted clock and a 24h deadline (requires --model, can incur substantial charges)")
+	var events bool
+	submit.Flags().BoolVar(&events, "events", false, "Stream hosted events as JSON Lines and enable later resumption")
 	cancel := &cobra.Command{Use: "cancel <response-id>", Short: "Request cancellation of a hosted background response", Args: cobra.ExactArgs(1)}
 	run := func(cmd *cobra.Command, args []string) error {
 		if app.stream || app.sessionID != "" || app.webSearch || app.temporary || app.plan {
 			return errors.New("hosted background commands require an API endpoint without streaming, chat history or web search")
 		}
-		opts := []option.RequestOption{option.WithMaxRetries(0), httpguard.LimitJSONResponse(32<<20, 64<<10)}
+		if events && cmd.Flags().Changed("output") {
+			return errors.New("--events emits JSON Lines and cannot be combined with --output")
+		}
+		opts := []option.RequestOption{option.WithMaxRetries(0)}
 		var resp *responses.Response
 		var err error
 		if cmd == cancel {
 			if !responseID.MatchString(args[0]) {
 				return errors.New("invalid response ID")
 			}
-			resp, err = app.client.Responses.Cancel(cmd.Context(), args[0], opts...)
+			resp, err = app.client.Responses.Cancel(cmd.Context(), args[0], append(opts, httpguard.LimitJSONResponse(32<<20, 64<<10))...)
 		} else {
 			if persistent {
 				if !cmd.Flags().Changed("model") {
@@ -46,7 +52,13 @@ func (app *application) addBackgroundCommands(parent *cobra.Command) {
 			if e != nil {
 				return e
 			}
-			resp, err = app.client.Responses.New(cmd.Context(), responses.ResponseNewParams{Background: openai.Bool(true), Store: openai.Bool(false), Model: app.model, Input: responses.ResponseNewParamsInputUnion{OfString: openai.String(prompt)}}, opts...)
+			params := responses.ResponseNewParams{Background: openai.Bool(true), Store: openai.Bool(false), Model: app.model, Input: responses.ResponseNewParamsInputUnion{OfString: openai.String(prompt)}}
+			if events {
+				// The JSON body limit is for non-streaming responses only.
+				stream := app.client.Responses.NewStreaming(cmd.Context(), params, opts...)
+				return writeEvents(cmd.Context(), stream, "jsonl", cmd.OutOrStdout())
+			}
+			resp, err = app.client.Responses.New(cmd.Context(), params, append(opts, httpguard.LimitJSONResponse(32<<20, 64<<10))...)
 		}
 		if err != nil {
 			return err
@@ -84,5 +96,30 @@ func (app *application) addBackgroundCommands(parent *cobra.Command) {
 		return responseError(r)
 	}}
 	wait.Flags().DurationVar(&waitLimit, "wait-timeout", 30*time.Minute, "Overall polling deadline, independent of per-request --timeout")
-	parent.AddCommand(submit, cancel, wait)
+	var after int64
+	watch := &cobra.Command{Use: "watch <response-id>", Short: "Read stored response events as JSON Lines", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		if !responseID.MatchString(args[0]) || app.stream || app.sessionID != "" || app.webSearch || app.temporary || app.plan || cmd.Flags().Changed("output") || after < 0 {
+			return errors.New("watch expects a response ID and optional nonnegative --after sequence number")
+		}
+		var q responses.ResponseGetParams
+		if cmd.Flags().Changed("after") {
+			q.StartingAfter = openai.Int(after)
+		}
+		stream := app.client.Responses.GetStreaming(cmd.Context(), args[0], q, option.WithQuery("stream", "true"), option.WithMiddleware(bodylessStreamGET))
+		return writeEvents(cmd.Context(), stream, "jsonl", cmd.OutOrStdout())
+	}}
+	watch.Flags().Int64Var(&after, "after", 0, "Resume after this stored event sequence number")
+	parent.AddCommand(submit, cancel, wait, watch)
+}
+
+// The SDK adds {"stream":true} as a body even on GET. Keep the documented
+// query parameter and avoid sending a GET body through intermediaries.
+func bodylessStreamGET(r *http.Request, next option.MiddlewareNext) (*http.Response, error) {
+	if r.Method == http.MethodGet && r.Body != nil {
+		r.Body.Close()
+		r.Body, r.GetBody, r.ContentLength = nil, nil, 0
+		r.Header.Del("Content-Type")
+		r.Header.Del("Content-Length")
+	}
+	return next(r)
 }
