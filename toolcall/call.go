@@ -88,3 +88,19 @@ func Decode[T any](raw []byte, expected string) (id string, args T, err error) {
 	}
 	return c.ID, args, nil
 }
+
+// ReadFile answers a completed read_file call from a single text snapshot.
+// The host supplies the expected call ID, authorized label and contents.
+// No paths are opened. The host remains responsible for replay protection.
+func ReadFile(raw []byte, expectedID, label, text string) (jsontext.Value, error) {
+	id, args, err := Decode[struct {
+		Name string `json:"name"`
+	}](raw, "read_file")
+	if err != nil {
+		return nil, err
+	}
+	if id != expectedID || label == "" || args.Name != label {
+		return nil, errors.New("file read not authorized for this call and label")
+	}
+	return Output(id, text)
+}

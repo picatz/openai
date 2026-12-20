@@ -128,3 +128,28 @@ func TestFileSelection(t *testing.T) {
 		t.Fatal(calls)
 	}
 }
+
+func TestAnswerSavedFile(t *testing.T) {
+	dir := t.TempDir()
+	run := func(input string, args ...string) (string, error) {
+		out, _, err := executeTest(t, append(args, "--history-dir", dir), input, func(*http.Request) (*http.Response, error) { t.Fatal("unexpected request"); return nil, nil })
+		return out, err
+	}
+	if _, err := run("", "dots", "create", "editor"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run("private", "dots", "files", "add", "editor", "notes.md"); err != nil {
+		t.Fatal(err)
+	}
+	const call = `{"type":"function_call","status":"completed","call_id":"abc","name":"read_file","arguments":"{\"name\":\"notes.md\"}"}`
+	for _, input := range []string{call, strings.Replace(call, "abc", "xyz", 1), strings.Replace(call, "notes.md", "other", 1), strings.Replace(call, "read_file", "write_file", 1), strings.Replace(call, `{\"name`, `{\"more\":1,\"name`, 1)} {
+		out, err := run(input, "dots", "files", "answer", "editor", "notes.md", "--call-id", "abc")
+		if input == call {
+			if err != nil || !strings.Contains(out, `"output":"private"`) {
+				t.Fatal(out, err)
+			}
+		} else if err == nil || out != "" {
+			t.Fatal(out, err)
+		}
+	}
+}

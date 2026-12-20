@@ -1,0 +1,7 @@
+{
+  "type": "function_call",
+  "status": "completed",
+  "name": "read_file",
+  "call_id": "call_example",
+  "arguments": "{\"name\":\"notes.md\"}"
+}
