@@ -77,6 +77,7 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 		},
 		RunE: app.runResponses,
 	}
+	root.PersistentFlags().Bool("json-errors", false, "Emit a redacted error category and exit code on stderr")
 	root.PersistentFlags().StringVar(&app.model, "model", app.model, "Text model (OPENAI_MODEL)")
 	root.PersistentFlags().StringVar(&app.baseURL, "base-url", app.baseURL, "API base URL (OPENAI_BASE_URL; legacy OPENAI_API_URL)")
 	root.PersistentFlags().DurationVar(&app.timeout, "timeout", 2*time.Minute, "HTTP API request timeout (0 disables; Live uses --duration)")
@@ -121,5 +122,5 @@ func explicitPrompt(cmd *cobra.Command, args []string) error {
 	if cmd == cmd.Root() && args[0] == "workflow" {
 		return fmt.Errorf("workflow was removed; use tools, computer or decisions directly")
 	}
-	return fmt.Errorf("unknown command, see %s --help or use openai responses create or -- before a prompt", cmd.CommandPath())
+	return usageError{fmt.Errorf("unknown command, see %s --help or use openai responses create or -- before a prompt", cmd.CommandPath())}
 }
