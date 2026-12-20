@@ -84,3 +84,17 @@ func TestWorkflowApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWorkflowFunction(t *testing.T) {
+	const raw = `{"type":"function_call","name":"extract","arguments":"{\"notes\":\"Release Friday\"}","status":"completed","call_id":"call_a"}`
+	path := workflowFile(t, extractSteps)
+	out, _, err := executeTest(t, []string{"workflow", "run", path, "--function", "extract"}, raw, nil)
+	var got map[string]string
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got["call_id"] != "call_a" || got["output"] != "Release Friday" {
+		t.Fatal(out, err)
+	}
+	path = workflowFile(t, `{"id":"observe","tool":"computer.observe"}`)
+	if _, _, err := executeTest(t, []string{"workflow", "check", path, "--function", "extract"}, "", nil); err == nil || !strings.Contains(err.Error(), "JSON and text") {
+		t.Fatal(err)
+	}
+}

@@ -79,6 +79,19 @@ Only the final value goes to stdout. Use `-o json` for a JSON value and `--trace
 
 Go hosts can [compile their own tool set](workflow/workflow_test.go) and authorize each call using its exact input. Tool implementations run with the host's privileges. Keep the registry and policy outside untrusted plans.
 
+### Expose one workflow to an agent
+
+Bind a function name to a reviewed pipeline in the host. The agent supplies a single Responses `function_call` item on stdin. Try this local round trip without an API key.
+
+```sh
+openai workflow run examples/workflow/extract.json --function extract_notes \
+  < examples/workflow/function.json
+```
+
+The result is a `function_call_output` item with the original call ID. The caller chooses whether to send it back. For a pipeline with a model step, specify the same `--function` during check and run. The binding becomes part of the approval.
+
+Go hosts can call `program.Function("extract_notes")` and invoke the returned handler with a context, raw item and policy. Only completed direct calls with an exact name and JSON object arguments are accepted. Sensitive display tools cannot be bound as functions. Set budgets and deduplicate calls in the trusted host. Each invocation runs independently.
+
 ## ChatGPT workspace access reviews
 
 Use the same workspace UUID and a dedicated ChatGPT admin key with `chatgpt.enterprise.user.read` for active members or `chatgpt.enterprise.directory.read` for groups and membership.
