@@ -15,7 +15,6 @@ import (
 
 	"github.com/picatz/openai/internal/conversation"
 	"github.com/picatz/openai/internal/dotrun"
-	"github.com/picatz/openai/internal/taskrun"
 	"github.com/spf13/cobra"
 )
 
@@ -175,10 +174,10 @@ func (app *application) inspectRun(cmd *cobra.Command, args []string) error {
 			}
 			_, err = fmt.Fprintf(out, "\nStep %d\n%s\n", i+1, plainReply(reply))
 		}
-	} else if r.Status == taskrun.Succeeded && len(replies) > 0 {
+	} else if r.Status == dotrun.Succeeded && len(replies) > 0 {
 		_, err = fmt.Fprintln(out, plainReply(replies[len(replies)-1]))
 	}
-	if err == nil && wait && r.Status != taskrun.Succeeded {
+	if err == nil && wait && r.Status != dotrun.Succeeded {
 		return fmt.Errorf("run %s %s", r.ID, strings.TrimSpace(string(r.Status)+" "+r.Error))
 	}
 	return err
@@ -208,7 +207,7 @@ func waitRun(ctx context.Context, q *dotrun.Queue, r dotrun.Run) (dotrun.Run, er
 		if r.Finished != nil {
 			break
 		}
-		if !active && r.Status == taskrun.Queued {
+		if !active && r.Status == dotrun.Queued {
 			return r, errors.New("run queued with no active worker; use openai daemon start")
 		}
 		select {

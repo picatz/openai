@@ -22,7 +22,6 @@ import (
 	"github.com/picatz/openai/internal/conversation"
 	"github.com/picatz/openai/internal/filelock"
 	"github.com/picatz/openai/internal/safefile"
-	"github.com/picatz/openai/internal/taskrun"
 )
 
 type Job struct {
@@ -36,14 +35,14 @@ type Job struct {
 
 type Run struct {
 	Job
-	ID        string         `json:"id"`
-	Status    taskrun.Status `json:"status"`
-	Created   time.Time      `json:"created"`
-	Started   *time.Time     `json:"started,omitempty"`
-	Finished  *time.Time     `json:"finished,omitempty"`
-	Steps     int            `json:"steps"`
-	Completed int            `json:"completed"`
-	Error     string         `json:"error,omitempty"`
+	ID        string     `json:"id"`
+	Status    Status     `json:"status"`
+	Created   time.Time  `json:"created"`
+	Started   *time.Time `json:"started,omitempty"`
+	Finished  *time.Time `json:"finished,omitempty"`
+	Steps     int        `json:"steps"`
+	Completed int        `json:"completed"`
+	Error     string     `json:"error,omitempty"`
 }
 
 type Queue struct{ dir string }
@@ -135,7 +134,7 @@ func (q *Queue) load(id string) (Run, error) {
 	if r.ID != id {
 		return Run{}, errors.New("run ID mismatch")
 	}
-	if r.Status == taskrun.Running {
+	if r.Status == Running {
 		active, err := q.alive()
 		if err != nil {
 			return Run{}, err
@@ -169,7 +168,7 @@ func (q *Queue) Enqueue(ctx context.Context, j Job, prompts []string) (Run, erro
 	err := q.locked(ctx, func() error {
 		now := time.Now().UTC()
 		id := fmt.Sprintf("%016x-%s", now.UnixNano(), strings.ToLower(rand.Text()[:26]))
-		r = Run{Job: j, ID: id, Status: taskrun.Queued, Created: now, Steps: len(prompts)}
+		r = Run{Job: j, ID: id, Status: Queued, Created: now, Steps: len(prompts)}
 		input := filepath.Join(q.dir, id+".input")
 		if err := write(input, prompts); err != nil {
 			return err
@@ -257,17 +256,17 @@ func (q *Queue) Cancel(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		if r.Status == taskrun.Cancelled {
+		if r.Status == Cancelled {
 			return nil
 		}
 		if r.Finished != nil {
 			return fmt.Errorf("run already %s", r.Status)
 		}
-		return q.finish(r, taskrun.Cancelled, "")
+		return q.finish(r, Cancelled, "")
 	})
 }
 
-func (q *Queue) finish(r Run, status taskrun.Status, reason string) error {
+func (q *Queue) finish(r Run, status Status, reason string) error {
 	now := time.Now().UTC()
 	r.Finished = &now
 	r.Status = status

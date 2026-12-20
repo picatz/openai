@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"time"
-
-	"github.com/picatz/openai/internal/taskrun"
 )
 
 // Step generates a reply without modifying Dot history. Commit runs only
@@ -101,23 +99,23 @@ func (w *Worker) execute(parent context.Context, r Run, prompts []string, step S
 			}
 			switch {
 			case errors.Is(ctx.Err(), context.DeadlineExceeded):
-				return q.finish(current, taskrun.Failed, "run deadline exceeded")
+				return q.finish(current, Failed, "run deadline exceeded")
 			case ctx.Err() != nil || stop:
 				return q.interrupt(&current)
 			case outcome.Failure != "":
-				return q.finish(current, taskrun.Failed, outcome.Failure)
+				return q.finish(current, Failed, outcome.Failure)
 			case outcome.Commit == nil || outcome.Reply == "":
-				return q.finish(current, taskrun.Failed, "missing reply")
+				return q.finish(current, Failed, "missing reply")
 			}
 			current.Completed++
 			if err := write(q.replyPath(r.ID, current.Completed), outcome.Reply); err != nil {
 				return err
 			}
 			if err := outcome.Commit(); err != nil {
-				return q.finish(current, taskrun.Failed, "reply saved separately; could not update Dot history")
+				return q.finish(current, Failed, "reply saved separately; could not update Dot history")
 			}
 			if current.Completed == current.Steps {
-				return q.finish(current, taskrun.Succeeded, "")
+				return q.finish(current, Succeeded, "")
 			}
 			more = true
 			return q.save(current)
