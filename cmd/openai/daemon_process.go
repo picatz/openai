@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/picatz/openai/internal/childenv"
 	"github.com/picatz/openai/internal/dotrun"
 	"github.com/spf13/cobra"
 )
@@ -91,10 +92,10 @@ func (app *application) launchWorker(cmd *cobra.Command, q *dotrun.Queue, drain 
 // credentials even when they were exported for another command.
 func (app *application) workerEnv(env []string) []string {
 	child := make([]string, 0, len(env)+1)
-	for _, entry := range env {
+	for _, entry := range childenv.Filter(env) {
 		key, _, _ := strings.Cut(entry, "=")
 		switch strings.ToUpper(key) {
-		case "AGENT_ACCESS_TOKEN", "CHATGPT_ADMIN_KEY", "CHATGPT_DOT_EMAIL", "OPENAI_ADMIN_KEY", "OPENAI_WEBHOOK_SECRET", "OPENAI_BASE_URL", "OPENAI_API_URL":
+		case "OPENAI_BASE_URL", "OPENAI_API_URL":
 			continue
 		case "OPENAI_API_KEY", "OPENAI_ORG_ID", "OPENAI_PROJECT_ID", "OPENAI_CUSTOM_HEADERS":
 			if app.plan {

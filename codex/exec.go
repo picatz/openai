@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/picatz/openai/internal/childenv"
 )
 
 const (
@@ -264,7 +266,7 @@ func (b *tailBuffer) Write(p []byte) (int, error) {
 
 func buildEnvironment(baseURL, apiKey string) []string {
 	envMap := make(map[string]string)
-	for _, kv := range os.Environ() {
+	for _, kv := range childenv.Filter(os.Environ()) {
 		if idx := strings.IndexByte(kv, '='); idx >= 0 {
 			envMap[kv[:idx]] = kv[idx+1:]
 		}
