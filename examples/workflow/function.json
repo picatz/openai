@@ -1,7 +1,0 @@
-{
-  "type": "function_call",
-  "status": "completed",
-  "name": "extract_notes",
-  "call_id": "call_example",
-  "arguments": "{\"notes\":\"Release Friday\"}"
-}
