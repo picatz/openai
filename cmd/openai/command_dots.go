@@ -172,6 +172,7 @@ func newDotsCommand(app *application, open func() (dotStore, error), interactive
 		}}
 	inspect.Flags().BoolVar(&reveal, "instructions", false, "Include the saved system instructions")
 	dots.AddCommand(create, list, chat, inspect)
+	app.addTransfers(dots, true, open)
 	for _, c := range extra {
 		c.PreRunE = prepare
 		dots.AddCommand(c)

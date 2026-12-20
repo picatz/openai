@@ -361,6 +361,18 @@ Text mode prints the saved session ID on stderr. Session mode JSON emits `{sessi
 
 `--legacy` preserves the former terminal commands, including file/URL/clipboard expansion and Codex delegation. Those shortcuts are not automatically interpreted by the new text-focused UI.
 
+### Move a transcript
+
+Exported JSON contains the model, endpoint, API, instructions and visible messages. It omits credentials, provider replay items, account state, usage counters and run history. Treat the contents as private. Review instructions before importing someone else's transcript.
+
+```sh
+openai dots export editor > editor.json
+openai dots import editor-copy < editor.json
+openai sessions export "$session_id" | openai sessions import
+```
+
+Import creates a fresh ID for a session or requires an unused name for a Dot. Select the original endpoint. The file cannot change the destination. The same Dot format works with IndexedDB in browser hosts that supply stdin. Transcripts are limited to 8 MiB.
+
 ## Codex
 
 Run a foreground turn with a separately installed and authenticated [Codex CLI](https://github.com/openai/codex):

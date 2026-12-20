@@ -16,10 +16,20 @@ self.fetch = async (url, init) => {
     {headers: {'Content-Type': 'text/event-stream'}});
 };
 
-self.onmessage = async ({data: {module, args}}) => {
+self.onmessage = async ({data: {module, args, stdin = ''}}) => {
   try {
     const go = new Go();
     go.argv = ['openai', '--base-url', 'https://example.invalid/v1/', '-o', 'json', 'dots', ...args];
+    const input = new TextEncoder().encode(stdin);
+    let cursor = 0;
+    const read = fs.read;
+    fs.read = (fd, buffer, offset, length, position, callback) => {
+      if (fd !== 0) return read(fd, buffer, offset, length, position, callback);
+      const chunk = input.subarray(cursor, cursor + length);
+      buffer.set(chunk, offset);
+      cursor += chunk.length;
+      callback(null, chunk.length);
+    };
     const result = {code: null, stdout: '', stderr: ''};
     go.exit = code => result.code = code;
     const decoders = [null, new TextDecoder(), new TextDecoder()];
