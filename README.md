@@ -288,6 +288,7 @@ Creation and listing are local. Chat uses the saved model and requires the origi
 openai dots inspect editor -o json
 openai dots create reviewer --from editor
 openai dots create translator --from editor --instructions "Translate into Spanish."
+openai dots create reviewer --instructions-stdin < instructions.txt
 ```
 
 Inspection shows the endpoint, model, API, turn count, token usage and last update. Add `--instructions` to reveal the system prompt. A new Dot created with `--from` starts with fresh history and usage. It copies only the model, API and instructions, with explicit flags taking precedence. Select the same endpoint as the original.
@@ -479,6 +480,8 @@ Live accepts the shared API key, organization, project, and base URL configurati
 openai live --input-pcm input.pcm --output-pcm reply.pcm \
   --sample-rate 24000 --duration 30s --listen-after 5s --output json
 ```
+
+To keep Live instructions out of shell history and process arguments, use `--instructions-stdin < instructions.txt` (up to 16 KiB of UTF-8). This also works with `--check`. Omit `--controls` because it reads the same input stream.
 
 Before starting a session, add `--check` to inspect the same explicit paths and configuration offline:
 
