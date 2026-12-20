@@ -57,7 +57,10 @@ func newDecisionsCommand(app *application) *cobra.Command {
 		if app.stream {
 			return fmt.Errorf("Decisions streaming is not supported by this command")
 		}
-		b, err := readQuestionFile(path)
+		if path == "-" && (len(args) == 0 || len(args) == 1 && args[0] == "-") {
+			return fmt.Errorf("when --questions reads stdin, supply the input as an argument")
+		}
+		b, err := readQuestions(cmd, path)
 		if err != nil {
 			return err
 		}
@@ -70,13 +73,44 @@ func newDecisionsCommand(app *application) *cobra.Command {
 		}
 		return app.evaluate(cmd, b.Request(input))
 	}}
-	batch.Flags().StringVar(&path, "questions", "", "JSON file containing model and questions")
+	batch.Flags().StringVar(&path, "questions", "", "JSON question file, or - for stdin with an input argument")
 	batch.MarkFlagRequired("questions")
-	cmd.AddCommand(batch)
+	validate := &cobra.Command{Use: "validate [file]", Short: "Check a batch question set offline (default stdin)", Args: cobra.MaximumNArgs(1), PersistentPreRunE: offlineFlags, RunE: func(cmd *cobra.Command, args []string) error {
+		path := "-"
+		if len(args) > 0 {
+			path = args[0]
+		}
+		b, err := readQuestions(cmd, path)
+		if err != nil {
+			return err
+		}
+		if app.output == "json" {
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"valid": true, "questions": len(b.Questions)})
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Valid question set (%d)\n", len(b.Questions))
+		return err
+	}}
+	cmd.AddCommand(batch, validate)
 	return cmd
 }
 
-func readQuestionFile(path string) (decisions.Batch, error) {
+func readQuestions(cmd *cobra.Command, path string) (decisions.Batch, error) {
+	if path == "-" {
+		// A pipe may stay open after cancellation. Let the CLI exit promptly.
+		type result struct {
+			batch decisions.Batch
+			err   error
+		}
+		input := cmd.InOrStdin()
+		done := make(chan result, 1)
+		go func() { b, err := decisions.DecodeBatch(input); done <- result{b, err} }()
+		select {
+		case <-cmd.Context().Done():
+			return decisions.Batch{}, cmd.Context().Err()
+		case r := <-done:
+			return r.batch, r.err
+		}
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return decisions.Batch{}, err

@@ -100,7 +100,7 @@ func validBaseURL(raw string) bool {
 // Pure local commands override the root's client setup. Invalid environment
 // defaults are irrelevant, but reject explicit options we cannot honor.
 func offlineFlags(cmd *cobra.Command, _ []string) error {
-	for _, name := range []string{"base-url", "model", "web-search", "stream", "session", "legacy", "temporary", "timeout", "history-dir"} {
+	for _, name := range []string{"profile", "base-url", "model", "web-search", "stream", "session", "legacy", "temporary", "timeout", "history-dir"} {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("--%s is unsupported for %s", name, cmd.CommandPath())
 		}
