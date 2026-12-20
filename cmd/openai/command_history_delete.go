@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (app *application) deleteHistory(dot bool, open func() (dotStore, error)) *cobra.Command {
+func (app *application) deleteHistory(dot, file bool, open func() (dotStore, error)) *cobra.Command {
 	var apply bool
 	var revision int
 	var created string
@@ -18,7 +18,14 @@ func (app *application) deleteHistory(dot bool, open func() (dotStore, error)) *
 	if dot {
 		target = "<name>"
 	}
-	cmd := &cobra.Command{Use: "delete " + target, Short: "Preview or remove one local transcript, leaving run history intact", Args: cobra.ExactArgs(1),
+	count := 1
+	short := "Preview or remove one local transcript and its files, leaving run history intact"
+	if file {
+		count = 2
+		target += " <file>"
+		short = "Preview or remove one saved text file"
+	}
+	cmd := &cobra.Command{Use: "delete " + target, Short: short, Args: cobra.ExactArgs(count),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if apply && (!cmd.Flags().Changed("if-revision") || dot && !cmd.Flags().Changed("if-created")) {
 				return errors.New("preview deletion first and repeat with the displayed confirmation flags")
@@ -41,26 +48,51 @@ func (app *application) deleteHistory(dot bool, open func() (dotStore, error)) *
 			if dot && cmd.Flags().Changed("if-created") && created != stamp {
 				return conversation.ErrConflict
 			}
+			label := s.ID
+			files := len(s.Files)
+			if file {
+				if _, ok := s.Files[args[1]]; !ok {
+					return errors.New("unknown local file")
+				}
+				label += "/" + args[1]
+			}
+			reviewed := s.Revision
 			if apply {
-				if err := store.Delete(s); err != nil {
+				if file {
+					delete(s.Files, args[1])
+					err = store.Save(&s)
+				} else {
+					err = store.Delete(s)
+				}
+				if err != nil {
 					return err
 				}
 			}
 			if app.output == "json" {
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]any{"id": s.ID, "revision": s.Revision, "created": stamp, "messages": len(s.Messages), "deleted": apply})
+				result := map[string]any{"id": s.ID, "revision": reviewed, "created": stamp, "deleted": apply}
+				if file {
+					result["file"] = args[1]
+				} else {
+					result["files"] = files
+					result["messages"] = len(s.Messages)
+				}
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
 			}
 			if apply {
-				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Deleted", s.ID)
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Deleted", label)
 			} else {
 				confirm := fmt.Sprintf("--apply --if-revision %d", s.Revision)
 				if dot {
 					confirm += " --if-created " + stamp
 				}
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Preview deletion of %s (%d messages). Repeat with %s\n", s.ID, len(s.Messages), confirm)
+				if !file {
+					label += fmt.Sprintf(" (%d messages, %d files)", len(s.Messages), files)
+				}
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Preview deletion of %s. Repeat with %s\n", label, confirm)
 			}
 			return err
 		}}
-	cmd.Flags().BoolVar(&apply, "apply", false, "Delete the local transcript")
+	cmd.Flags().BoolVar(&apply, "apply", false, "Apply the previewed deletion")
 	cmd.Flags().IntVar(&revision, "if-revision", 0, "Require a specific revision")
 	if dot {
 		cmd.Flags().StringVar(&created, "if-created", "", "Require the exact creation timestamp from the preview")

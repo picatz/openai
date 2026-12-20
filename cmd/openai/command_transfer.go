@@ -71,7 +71,7 @@ func (app *application) addHistoryCommands(parent *cobra.Command, named bool, op
 	}
 	export.RunE = run
 	restore.RunE = run
-	parent.AddCommand(export, restore, app.deleteHistory(named, open))
+	parent.AddCommand(export, restore, app.deleteHistory(named, false, open), app.historyFiles(named, open))
 }
 
 // Publish only a complete transcript. A hard link fails if another process

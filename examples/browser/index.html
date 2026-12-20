@@ -70,7 +70,12 @@ async function check() {
   const info = await run('inspect', name);
   if (info.code || info.output.turns !== 1) throw Error('Unexpected history');
   note('Reopened the Dot and verified one completed turn');
+  const added = await invoke(['files','add',name,'note.txt'], 'local-only');
+  const file = await run('files','read',name,'note.txt');
+  if (added.code || file.code || file.output.text !== 'local-only') throw Error('File round trip failed');
   const archive = await run('export', name);
+  if (archive.stdout.includes('local-only')) throw Error('Export included a local file');
+  note('Read a private file in a fresh worker and verified export isolation');
   const copy = name + '-copy';
   const restored = await invoke(['import', copy], archive.stdout);
   if (restored.code || restored.output.id !== copy) throw Error('Import failed');
