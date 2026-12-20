@@ -95,6 +95,10 @@ The user list excludes inactive users and service accounts. Check group membersh
 
 With `chatgpt.enterprise.usage_limit.read`, `openai workspace limits -o json` shows default monthly user caps. Prefer the exact `limit_amount` over the legacy credit equivalent. An absent default differs from an explicit unlimited cap. Group and user overrides can change the effective cap. Use `openai workspace limits --user USER_ID` with an ID from `workspace users list` to see current usage, the effective cap and any expiry. Text output prefers native billing units. Use `-o json` for the compatibility amounts too.
 
+### Workspace activity
+
+Use `openai workspace usage --from 2026-01-01 --until 2026-02-01` with `enterprise.analytics.usage.read`. The unified Daily Usage API returns workspace-wide aggregates from the first UTC day through the day before the end date. Text columns are date, client, chats started and messages sent (Codex threads and turns). JSON includes totals and available billing fields. Supply `next_page` as `--page` while `has_more` is true. In Go use `workspace.Admin.Usage`.
+
 ## Personal ChatGPT Dots
 
 Use the native CLI or the [workspace Go package](workspace) for [ChatGPT Admin API](https://chatgpt.com/public/admin/api-reference) operations. Local `openai dots` conversations remain on your device. The commands below manage real personal Dots in the selected ChatGPT workspace.

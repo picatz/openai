@@ -42,7 +42,7 @@ func newWorkspaceCommand(app *application, transport http.RoundTripper) *cobra.C
 	var limit int
 	root.PersistentFlags().StringVar(&id, "workspace", os.Getenv("CHATGPT_WORKSPACE_ID"), "ChatGPT workspace UUID (CHATGPT_WORKSPACE_ID)")
 	addDirectory(root, app, transport, &id)
-	root.AddCommand(newUsageLimitsCommand(app, transport, &id))
+	root.AddCommand(newUsageLimitsCommand(app, transport, &id), newWorkspaceUsageCommand(app, transport, &id))
 	for _, action := range []string{"list", "get", "pause", "resume"} {
 		var apply bool
 		write := action == "pause" || action == "resume"
@@ -216,4 +216,51 @@ func formatUsageLimit(l workspace.UsageLimit) string {
 		value += " (expires " + l.ExpiresAt.UTC().Format(time.RFC3339) + ")"
 	}
 	return value
+}
+
+func newWorkspaceUsageCommand(app *application, transport http.RoundTripper, id *string) *cobra.Command {
+	var from, until, page string
+	cmd := &cobra.Command{Use: "usage", Short: "Daily ChatGPT and Codex activity across the workspace", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		start, err := time.Parse(time.DateOnly, from)
+		if err != nil {
+			return errors.New("expected --from YYYY-MM-DD")
+		}
+		end, err := time.Parse(time.DateOnly, until)
+		if err != nil {
+			return errors.New("expected --until YYYY-MM-DD")
+		}
+		admin, err := workspace.NewAdmin(*id, os.Getenv("CHATGPT_ADMIN_KEY"), transport)
+		if err != nil {
+			return err
+		}
+		ctx := cmd.Context()
+		if app.timeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, app.timeout)
+			defer cancel()
+		}
+		result, err := admin.Usage(ctx, start, end, page)
+		if err != nil {
+			return err
+		}
+		out := cmd.OutOrStdout()
+		if app.output == "json" {
+			return json.NewEncoder(out).Encode(result)
+		}
+		for _, day := range result.Data {
+			for _, c := range day.Clients {
+				if _, err := fmt.Fprintf(out, "%s\t%s\t%d\t%d\n", time.Unix(day.StartTime, 0).UTC().Format(time.DateOnly), tableCell(c.ClientID), *c.Chats, *c.Messages); err != nil {
+					return err
+				}
+			}
+		}
+		if result.HasMore {
+			_, err = fmt.Fprintf(cmd.ErrOrStderr(), "More usage available. Repeat with --page %q\n", result.NextPage)
+		}
+		return err
+	}}
+	cmd.Flags().StringVar(&from, "from", "", "First UTC day (YYYY-MM-DD)")
+	cmd.Flags().StringVar(&until, "until", "", "Exclusive UTC end date (YYYY-MM-DD)")
+	cmd.Flags().StringVar(&page, "page", "", "Continuation token from next_page")
+	return cmd
 }
