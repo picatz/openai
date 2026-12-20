@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"id": "select", "tool": "json.get", "with": "notes"},
+    {"id": "read", "tool": "json.string"}
+  ]
+}
