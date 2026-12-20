@@ -82,6 +82,7 @@ func (w *Worker) execute(parent context.Context, r Run, prompts []string, step S
 			if !stop && ctx.Err() == nil {
 				// Each completed step commits exactly one new history revision.
 				job := r.Job
+				job.QueuedAt = r.Created
 				if job.Revision != 0 {
 					job.Revision += current.Completed
 				}

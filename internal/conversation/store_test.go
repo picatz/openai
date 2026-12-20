@@ -87,3 +87,26 @@ func TestSessionIDs(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestDeleteAndReuseName(t *testing.T) {
+	store := NamedStore(t.TempDir())
+	create := func() Session {
+		s := New(Chat, "local", "test")
+		s.ID = "editor"
+		if err := store.Save(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	old := create()
+	if err := store.Delete(old); err != nil {
+		t.Fatal(err)
+	}
+	fresh := create()
+	if !errors.Is(store.Save(&old), ErrConflict) || !errors.Is(store.Delete(old), ErrConflict) {
+		t.Fatal("stale writer accepted")
+	}
+	if err := store.Delete(fresh); err != nil {
+		t.Fatal(err)
+	}
+}
