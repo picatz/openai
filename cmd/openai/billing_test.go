@@ -58,3 +58,29 @@ func TestMissingSpendLimit(t *testing.T) {
 		t.Fatal("reported missing threshold as zero")
 	}
 }
+
+func TestUsageAndAlerts(t *testing.T) {
+	t.Setenv("OPENAI_ADMIN_KEY", "admin")
+	for _, tc := range []struct{ args, path, want string }{{"spend-alerts list", "spend_alerts", "12345"}, {"spend-alerts list --project proj_x", "projects/proj_x/spend_alerts", "12345"}, {"usage --from 2026-01-01 --project proj_x", "usage/completions", "proj_x\tm\t4\t20\t3"}} {
+		var out bytes.Buffer
+		cmd := newOrgCommand(&application{output: "text"}, roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.Method != "GET" || r.URL.Path != "/v1/organization/"+tc.path {
+				t.Fatal(r.URL)
+			}
+			body := `{"data":[{"id":"alert_1","currency":"USD","threshold_amount":12345}],"has_more":false}`
+			if tc.path == "usage/completions" {
+				q := r.URL.Query()
+				if q.Get("project_ids[]") != "proj_x" || q.Get("bucket_width") != "1d" || len(q["group_by[]"]) != 2 {
+					t.Fatal(q)
+				}
+				body = `{"data":[{"start_time":1767225600,"results":[{"object":"organization.usage.completions.result","project_id":"proj_x","model":"m","num_model_requests":4,"input_tokens":20,"output_tokens":3}]}],"has_more":false}`
+			}
+			return fakeResponse(r, 200, "application/json", body), nil
+		}))
+		cmd.SetOut(&out)
+		cmd.SetArgs(strings.Fields(tc.args))
+		if err := cmd.ExecuteContext(t.Context()); err != nil || !strings.Contains(out.String(), tc.want) {
+			t.Fatal(err, out.String())
+		}
+	}
+}
