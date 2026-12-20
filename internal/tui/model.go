@@ -243,7 +243,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.choosing || msg.generation != m.pickerGeneration {
 			return m, nil
 		}
-		if msg.err != nil {
+		if _, partial := msg.err.(conversation.PartialListError); msg.err != nil && !partial {
 			m.status = "Read history: " + msg.err.Error()
 			return m, nil
 		}
@@ -255,6 +255,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.selected = 0
 		m.status = "Choose a session · Enter opens · Esc returns"
+		if msg.err != nil {
+			m.status = msg.err.Error()
+		}
 		return m, nil
 	case tea.KeyPressMsg:
 		key := msg.String()

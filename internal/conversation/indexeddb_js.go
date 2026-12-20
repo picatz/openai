@@ -136,6 +136,7 @@ func (IndexedDB) Save(s *Session) error {
 }
 
 func (IndexedDB) List() ([]Session, error) {
+	var skipped PartialListError
 	var rows []Session
 	err := transaction("readonly", func(store js.Value) js.Value { return store.Call("openCursor") }, func(_ js.Value, c js.Value) error {
 		if c.IsNull() || c.IsUndefined() {
@@ -143,9 +144,10 @@ func (IndexedDB) List() ([]Session, error) {
 		}
 		s, err := browserSession(c.Get("key").String(), c.Get("value"))
 		if err != nil {
-			return err
+			skipped++
+		} else {
+			rows = append(rows, s)
 		}
-		rows = append(rows, s)
 		c.Call("continue")
 		return nil
 	})
@@ -153,6 +155,9 @@ func (IndexedDB) List() ([]Session, error) {
 		return nil, err
 	}
 	slices.SortFunc(rows, func(a, b Session) int { return b.Updated.Compare(a.Updated) })
+	if skipped > 0 {
+		return rows, skipped
+	}
 	return rows, nil
 }
 

@@ -110,16 +110,16 @@ func newDotsCommand(app *application, open func() (dotStore, error), interactive
 	list := &cobra.Command{
 		Use: "list", Short: "List Dots without showing conversation content", Args: cobra.NoArgs, PreRunE: prepare,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			sessions, err := store.List()
-			if err != nil {
-				return err
+			sessions, listErr := store.List()
+			if _, partial := listErr.(conversation.PartialListError); listErr != nil && !partial {
+				return listErr
 			}
 			rows := make([]dotSummary, 0, len(sessions))
 			for _, s := range sessions {
 				rows = append(rows, describeDot(s))
 			}
 			if app.output == "json" {
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(rows)
+				return errors.Join(json.NewEncoder(cmd.OutOrStdout()).Encode(rows), listErr)
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(w, "NAME\tAPI\tMODEL\tENDPOINT")
@@ -128,7 +128,7 @@ func newDotsCommand(app *application, open func() (dotStore, error), interactive
 					return err
 				}
 			}
-			return w.Flush()
+			return errors.Join(w.Flush(), listErr)
 		},
 	}
 	chat := &cobra.Command{

@@ -90,6 +90,14 @@ func decodeSession(id string, data []byte) (Session, error) {
 	}
 	return session, nil
 }
+
+// PartialListError accompanies the readable subset of a history listing.
+type PartialListError int
+
+func (e PartialListError) Error() string {
+	return fmt.Sprintf("incomplete history listing (%d unreadable records)", e)
+}
+
 func (s Store) List() ([]Session, error) {
 	info, err := os.Lstat(s.Dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -108,6 +116,7 @@ func (s Store) List() ([]Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	var skipped PartialListError
 	var sessions []Session
 	for _, entry := range entries {
 		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
@@ -116,11 +125,15 @@ func (s Store) List() ([]Session, error) {
 		id := entry.Name()[:len(entry.Name())-5]
 		session, err := s.Load(id)
 		if err != nil {
-			return nil, err
+			skipped++
+			continue
 		}
 		sessions = append(sessions, session)
 	}
 	sort.Slice(sessions, func(i, j int) bool { return sessions[i].Updated.After(sessions[j].Updated) })
+	if skipped > 0 {
+		return sessions, skipped
+	}
 	return sessions, nil
 }
 
