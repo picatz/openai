@@ -119,7 +119,7 @@ func (m *Model) start() tea.Cmd {
 	m.cancel = cancel
 	ch := make(chan streamMsg, 16)
 	m.events = ch
-	request := conversation.Request{API: m.session.API, Model: m.session.Model, Messages: append(append([]conversation.Message(nil), m.session.Messages...), conversation.Message{Role: "user", Content: prompt}), ResponsesItems: conversation.CloneItems(m.session.ResponsesItems), WebSearch: m.cfg.WebSearch}
+	request := m.session.Request(prompt, m.cfg.WebSearch)
 	m.busy = true
 	m.pending = prompt
 	m.partial = ""
@@ -215,12 +215,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		keepAtBottom := m.viewport.AtBottom()
-		m.session.Messages = append(m.session.Messages, conversation.Message{Role: "user", Content: m.pending}, conversation.Message{Role: "assistant", Content: msg.result.Text})
-		m.session.ResponsesItems = conversation.CloneItems(msg.result.ResponsesItems)
-		m.session.LastResponseID = msg.result.ResponseID
-		m.session.Usage.Input += msg.result.Usage.Input
-		m.session.Usage.Output += msg.result.Usage.Output
-		m.session.Usage.Total += msg.result.Usage.Total
+		m.session.AppendTurn(m.pending, msg.result)
 		m.pending = ""
 		m.partial = ""
 		m.dirty = m.cfg.Store != nil
