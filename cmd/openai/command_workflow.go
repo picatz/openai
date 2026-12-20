@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 	"github.com/openai/openai-go/v3/responses"
+	"github.com/picatz/openai/computer"
 	"github.com/picatz/openai/internal/httpguard"
 	"github.com/picatz/openai/workflow"
 	"github.com/spf13/cobra"
@@ -28,6 +30,7 @@ type workflowReview struct {
 	Output   workflow.Kind   `json:"output"`
 	Endpoint string          `json:"endpoint,omitempty"`
 	Model    string          `json:"model,omitempty"`
+	Frame    string          `json:"frame_sha256,omitempty"`
 	Approval string          `json:"approval,omitempty"`
 }
 
@@ -35,7 +38,8 @@ func newWorkflowCommand(app *application) *cobra.Command {
 	root := &cobra.Command{Use: "workflow", Short: "Check and run bounded pipelines with explicit tool access"}
 	check := &cobra.Command{Use: "check <plan.json>", Short: "Validate offline and show the configuration for review", Args: cobra.ExactArgs(1)}
 	run := &cobra.Command{Use: "run <plan.json>", Short: "Process stdin and write the final result", Args: cobra.ExactArgs(1)}
-	var approval string
+	var approval, frame string
+	root.PersistentFlags().StringVar(&frame, "frame", "", "Operator-selected, redacted PNG for computer.observe")
 	var trace bool
 	run.Flags().StringVar(&approval, "approve", "", "Reviewed configuration fingerprint from workflow check")
 	run.Flags().BoolVar(&trace, "trace", false, "Write step IDs and tool names to stderr")
@@ -54,7 +58,10 @@ func newWorkflowCommand(app *application) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		tools := map[string]workflow.Tool{"json.get": workflow.Field(), "json.string": workflow.Unquote(), "respond": app.responseTool()}
+		var capture func() (image.Image, error)
+		var authorized bool
+		observation := computer.NewObservation(func(context.Context, string) bool { return authorized && capture != nil }, func(context.Context) (image.Image, error) { return capture() })
+		tools := map[string]workflow.Tool{"computer.observe": observation.Tool(), "json.get": workflow.Field(), "json.string": workflow.Unquote(), "respond": app.responseTool()}
 		prog, err := workflow.Compile(plan, tools)
 		if err != nil {
 			return err
@@ -66,7 +73,15 @@ func newWorkflowCommand(app *application) *cobra.Command {
 				review.Model = app.model
 			}
 		}
-		if review.Endpoint != "" {
+		if review.Output == computer.Screenshot {
+			review.Frame, capture, err = readFrame(frame)
+			if err != nil {
+				return err
+			}
+		} else if frame != "" {
+			return errors.New("--frame requires computer.observe")
+		}
+		if review.Endpoint != "" || review.Frame != "" {
 			b, err := json.Marshal(review)
 			if err != nil {
 				return err
@@ -82,7 +97,11 @@ func newWorkflowCommand(app *application) *cobra.Command {
 			return enc.Encode(review)
 		}
 		if review.Approval != approval {
-			return errors.New("approval mismatch; review workflow check and pass its --approve fingerprint for network access")
+			return errors.New("approval mismatch; review workflow check and pass its --approve fingerprint for protected tools")
+		}
+		authorized = review.Approval != "" && approval == review.Approval
+		if f, ok := out.(*os.File); ok && review.Output == computer.Screenshot && term.IsTerminal(int(f.Fd())) {
+			return errors.New("redirect sensitive screenshot output to a trusted destination")
 		}
 		if app.timeout <= 0 {
 			return errors.New("workflow run requires a positive --timeout")
@@ -106,8 +125,8 @@ func newWorkflowCommand(app *application) *cobra.Command {
 			switch c.Tool {
 			case "json.get", "json.string":
 				return true
-			case "respond":
-				return review.Approval != "" && approval == review.Approval
+			case "respond", "computer.observe":
+				return authorized
 			default:
 				return false
 			}
@@ -116,7 +135,7 @@ func newWorkflowCommand(app *application) *cobra.Command {
 			return err
 		}
 		if app.output == "json" {
-			if review.Output == workflow.JSON {
+			if review.Output == workflow.JSON || review.Output == computer.Screenshot {
 				return json.NewEncoder(out).Encode(json.RawMessage(result))
 			}
 			return json.NewEncoder(out).Encode(result)

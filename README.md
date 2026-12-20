@@ -478,3 +478,18 @@ verification. The existing `openai codex exec` command is unchanged.
 The [computer example](computer/observe_test.go) connects a Responses computer call to an in-memory display. Run it offline with `go test ./computer -run ExampleObservation -v`.
 
 Give `computer.NewObservation` a trusted approval callback and an isolated, redacted display source. One approval attempt consumes the grant. The adapter rejects pending safety checks, input actions and multi-action batches. It returns a screenshot input item for your application to review before sending. Keep the image out of logs. The callbacks run inside your process with its privileges. No desktop, plugin or worker gets connected automatically.
+
+### Use a workflow with a redacted snapshot
+
+Pass a PNG you have already reviewed from an isolated display. Only the operator supplies the path. The plan cannot request a host file. Check binds the approval to the PNG bytes, so a changed frame needs another review.
+
+```sh
+openai workflow check examples/workflow/observe.json --frame redacted.png
+# After review, supply the approval from check and a completed computer_call.
+openai workflow run examples/workflow/observe.json --frame redacted.png \
+  --approve "$APPROVAL" < call.json > private-output.json
+```
+
+Protect the output file. It contains a Responses `computer_call_output` with embedded image data. No upload occurs. Only one screenshot action with an explicitly empty safety checklist is accepted. The CLI refuses terminal output, clicks, multi-action requests and passing the screenshot into another built-in tool. PNG input is limited to 8 MiB, 4096 pixels per side and 8,847,360 pixels total. The encoded output must fit the workflow value limit.
+
+For Go integrations, register `observation.Tool()` with `workflow.Compile`. Both the workflow policy and the single-use display grant must allow the capture. Supply a fresh grant for each observation.
