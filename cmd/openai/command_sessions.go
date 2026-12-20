@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/picatz/openai/internal/conversation"
@@ -79,7 +82,7 @@ func newSessionsCommand(app *application) *cobra.Command {
 		}
 		return &conversation.Store{Dir: app.historyDir}, nil
 	})
-	cmd.AddCommand(newSessionListCommand(app), &cobra.Command{Use: "show <id>", Short: "Show a saved local conversation", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	cmd.AddCommand(newSessionListCommand(app, false), newSessionListCommand(app, true), app.forkSession(), &cobra.Command{Use: "show <id>", Short: "Show a saved local conversation", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		s, err := (conversation.Store{Dir: app.historyDir}).Load(args[0])
 		if err != nil {
 			return err
@@ -115,10 +118,10 @@ func (app *application) runSessionPrompt(cmd *cobra.Command, args []string, api 
 	return app.sendSessionPrompt(cmd, session, store.Save, prompt)
 }
 
-func newSessionListCommand(app *application) *cobra.Command {
+func newSessionListCommand(app *application, search bool) *cobra.Command {
 	var limit int
 	var idsOnly bool
-	cmd := &cobra.Command{Use: "list", Short: "List local sessions, most recently updated first", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: "list", Short: "List local sessions, most recently updated first", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("limit") && limit < 1 {
 			return fmt.Errorf("--limit must be positive")
 		}
@@ -128,6 +131,20 @@ func newSessionListCommand(app *application) *cobra.Command {
 		sessions, listErr := (conversation.Store{Dir: app.historyDir}).List()
 		if _, partial := listErr.(conversation.PartialListError); listErr != nil && !partial {
 			return listErr
+		}
+		if search {
+			query := strings.ToLower(strings.TrimSpace(args[0]))
+			if query == "" {
+				return fmt.Errorf("empty search query")
+			}
+			sessions = slices.DeleteFunc(sessions, func(s conversation.Session) bool {
+				for _, m := range s.Messages {
+					if strings.Contains(strings.ToLower(m.Content), query) {
+						return false
+					}
+				}
+				return true
+			})
 		}
 		if limit > 0 && limit < len(sessions) {
 			sessions = sessions[:limit]
@@ -167,7 +184,44 @@ func newSessionListCommand(app *application) *cobra.Command {
 		}
 		return listErr
 	}}
+	if search {
+		cmd.Use = "search <text>"
+		cmd.Short = "Find local sessions containing literal text, ignoring case"
+		cmd.Args = cobra.ExactArgs(1)
+	}
 	cmd.Flags().IntVar(&limit, "limit", 0, "Show at most this many sessions (default all)")
 	cmd.Flags().BoolVar(&idsOnly, "ids-only", false, "Print only session IDs, one per line or as a JSON array")
+	return cmd
+}
+
+func (app *application) forkSession() *cobra.Command {
+	var files bool
+	cmd := &cobra.Command{Use: "fork <id>", Short: "Start a fresh session with the same visible messages", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		if app.historyDir == "" || app.sessionID != "" || app.temporary || app.stream || app.webSearch || cmd.Flags().Changed("model") {
+			return errors.New("fork requires a history directory and no inference flags")
+		}
+		store := conversation.Store{Dir: app.historyDir}
+		source, err := store.Load(args[0])
+		if err != nil {
+			return err
+		}
+		if source.Endpoint != app.endpoint() {
+			return errors.New("select the original endpoint before forking")
+		}
+		fork := conversation.New(source.API, source.Endpoint, source.Model)
+		fork.Messages = slices.Clone(source.Messages)
+		if files {
+			fork.Files = maps.Clone(source.Files)
+		}
+		if err := store.Save(&fork); err != nil {
+			return err
+		}
+		if app.output == "json" {
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]string{"id": fork.ID})
+		}
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), fork.ID)
+		return err
+	}}
+	cmd.Flags().BoolVar(&files, "include-files", false, "Also copy local snapshots")
 	return cmd
 }

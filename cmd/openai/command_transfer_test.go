@@ -113,3 +113,28 @@ func TestPortableFiles(t *testing.T) {
 		t.Fatal("default export leaked snapshots")
 	}
 }
+
+func TestSessionSearchFork(t *testing.T) {
+	dir := t.TempDir()
+	run := func(input string, args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append(append([]string{"sessions"}, args...), "--history-dir", dir), input, func(*http.Request) (*http.Response, error) { t.Fatal("unexpected network"); return nil, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(out)
+	}
+	id := run(`{"version":1,"api":"chat","model":"example","endpoint":"https://api.openai.com/v1/","messages":[{"role":"user","content":"Hello"},{"role":"assistant","content":"Release notes"}]}`, "import")
+	run("private", "files", "add", id, "notes.txt")
+	if run("", "search", "release NOTES", "--ids-only") != id || run("", "search", "private", "--ids-only") != "" {
+		t.Fatal("search scope")
+	}
+	fork := run("", "fork", id)
+	if id == fork || run("", "export", fork) != run("", "export", id) || run("", "files", "list", fork) != "" {
+		t.Fatal("unexpected fork")
+	}
+	other := run("", "fork", id, "--include-files")
+	if run("", "files", "read", other, "notes.txt") != "private" {
+		t.Fatal("missing file")
+	}
+}
