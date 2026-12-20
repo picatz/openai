@@ -29,6 +29,7 @@ type Config struct {
 }
 
 type Model struct {
+	showingHelp                                bool
 	candidates                                 []conversation.Session
 	filter                                     string
 	filtering                                  bool
@@ -259,6 +260,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.PasteMsg:
+		if m.showingHelp {
+			return m, nil
+		}
 		m.confirmQuit = false
 		if m.choosing {
 			m.addFilter(msg.Content)
@@ -268,6 +272,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		key := msg.String()
 		if key != "ctrl+q" {
 			m.confirmQuit = false
+		}
+		if m.showingHelp {
+			switch key {
+			case "f1", "esc", "ctrl+c":
+				m.showingHelp = false
+				return m, nil
+			case "ctrl+q":
+				m.showingHelp = false
+			default:
+				return m, nil
+			}
+		}
+		if key == "f1" && !m.choosing {
+			m.showingHelp = true
+			return m, nil
 		}
 		switch key {
 		case "ctrl+q":
@@ -358,6 +377,24 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.start()
 		case "alt+enter", "shift+enter", "ctrl+j":
 			m.input.InsertString("\n")
+			return m, nil
+		case "f2":
+			if m.cfg.Pinned || m.cfg.Store == nil || m.session.Revision == 0 {
+				m.status = "Fork requires a saved local session"
+				return m, nil
+			}
+			if m.busy || m.dirty || m.saving || m.input.Value() != "" || m.pending != "" {
+				m.status = "Finish the request, save and clear the draft before forking"
+				return m, nil
+			}
+			fork, err := m.session.Fork(1, false)
+			if err != nil {
+				m.status = err.Error()
+				return m, nil
+			}
+			m.session = fork
+			m.status = "Forked latest turn · saved after your next reply"
+			m.refresh(true)
 			return m, nil
 		case "ctrl+n":
 			if m.cfg.Pinned {
@@ -490,9 +527,9 @@ func (m Model) View() tea.View {
 	if m.cfg.Store == nil {
 		mode = "temporary"
 	}
-	meta := fmt.Sprintf("%s · %s · %d tokens", shortID(m.session.ID), mode, m.session.Usage.Total)
+	meta := fmt.Sprintf("%s · %s · %d tokens used", shortID(m.session.ID), mode, m.session.Usage.Total)
 	if m.cfg.Pinned {
-		meta = fmt.Sprintf("Dot · %s · %d tokens", singleLine(m.session.ID), m.session.Usage.Total)
+		meta = fmt.Sprintf("Dot · %s · %d tokens used", singleLine(m.session.ID), m.session.Usage.Total)
 	}
 	body := m.viewport.View()
 	if m.choosing {
@@ -519,11 +556,14 @@ func (m Model) View() tea.View {
 	if m.busy {
 		status = m.spinner.View() + " " + status + " · " + time.Since(m.started).Round(time.Second).String()
 	}
-	hint := "Enter send · Alt+Enter newline · PgUp scroll · Ctrl+C cancel · Ctrl+Q quit"
+	hint := "F1 help · Enter send · Alt+Enter newline · Ctrl+C cancel · Ctrl+Q quit"
 	if m.choosing {
 		hint = "↑/↓ select · / filter · Enter open · Esc back"
 	}
 	parts := []string{ansi.Truncate(header, m.width-4, "…"), dim.Render(ansi.Truncate(meta, m.width-4, "…")), "", body, dim.Render(strings.Repeat("─", m.width-4)), m.input.View(), ansi.Truncate(status, m.width-4, "…"), dim.Render(ansi.Truncate(hint, m.width-4, "…"))}
+	if m.showingHelp {
+		parts = m.helpLines(parts[:2])
+	}
 	content := lipgloss.NewStyle().Padding(0, 2).Render(strings.Join(parts, "\n"))
 	// Constrain every frame, including narrow sizes and hostile/long server text.
 	lines := strings.Split(content, "\n")
@@ -569,4 +609,35 @@ func (m *Model) filterSessions() {
 			m.sessions = append(m.sessions, s)
 		}
 	}
+}
+
+// helpLines summarizes saved context without rendering message or file contents.
+func (m Model) helpLines(header []string) []string {
+	s := m.session
+	var size, turns int
+	for _, message := range s.Messages {
+		size += len(message.Content)
+		if message.Role == "assistant" {
+			turns++
+		}
+	}
+	lines := append(header, "", "CONVERSATION",
+		fmt.Sprintf("%d turns · %d bytes of text", turns, size),
+		fmt.Sprintf("%d replay items · %d local files", len(s.ResponsesItems), len(s.Files)),
+		fmt.Sprintf("Tokens used · %d input · %d output", s.Usage.Input, s.Usage.Output),
+		"", "SHORTCUTS", "Enter send · Alt+Enter newline", "PgUp/PgDn scroll · Ctrl+Home/End jump")
+	if !m.cfg.Pinned {
+		lines = append(lines, "Ctrl+N new chat")
+		if m.cfg.Store != nil {
+			lines = append(lines, "Ctrl+O open history · / filter", "F2 fork latest turn with instructions, without files")
+		}
+	}
+	if m.cfg.Store != nil {
+		lines = append(lines, "Ctrl+S retry failed save")
+	}
+	lines = append(lines, "Ctrl+C cancel or clear · Ctrl+Q quit")
+	if s.Revision > 0 {
+		lines = append(lines, "", "Saved as "+singleLine(s.ID))
+	}
+	return append(lines[:min(len(lines), m.height-1)], "Esc or F1 returns to chat")
 }
