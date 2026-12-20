@@ -13,7 +13,7 @@ func TestOrgInventory(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "inference")
 	t.Setenv("OPENAI_ADMIN_KEY", "admin")
 	t.Setenv("OPENAI_PROJECT_ID", "project")
-	for _, kind := range []string{"projects", "users"} {
+	for _, kind := range []string{"projects", "users", "invites"} {
 		app := &application{output: "text"}
 		var stdout, stderr bytes.Buffer
 		cmd := newOrgCommand(app, roundTripFunc(func(r *http.Request) (*http.Response, error) {

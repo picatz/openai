@@ -55,7 +55,7 @@ func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command
 			service = openai.NewAdminOrganizationService(option.WithBaseURL("https://api.openai.com/v1/"), option.WithHTTPClient(client), option.WithAdminAPIKey(key), option.WithMaxRetries(0), httpguard.LimitJSONResponse(8<<20, 64<<10))
 			return nil
 		}}
-	for _, kind := range []string{"projects", "users", "identity-providers"} {
+	for _, kind := range []string{"projects", "users", "invites", "identity-providers"} {
 		group := &cobra.Command{Use: kind, Short: "Inspect organization " + kind}
 		list := &cobra.Command{Use: "list", Short: "List one page of " + kind, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 			if kind == "projects" {
@@ -68,6 +68,17 @@ func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command
 					return orgError(err)
 				}
 				return printOrgPage(cmd, app.output, page, [3]string{"ID", "STATUS", "NAME"}, func(p openai.Project) [3]string { return [3]string{p.ID, p.Status, p.Name} })
+			}
+			if kind == "invites" {
+				params := openai.AdminOrganizationInviteListParams{Limit: openai.Int(limit)}
+				if after != "" {
+					params.After = openai.String(after)
+				}
+				page, err := service.Invites.List(cmd.Context(), params)
+				if err != nil {
+					return orgError(err)
+				}
+				return printOrgPage(cmd, app.output, page, [3]string{"ID", "STATUS", "EMAIL"}, func(i openai.Invite) [3]string { return [3]string{i.ID, string(i.Status), i.Email} })
 			}
 			if kind == "identity-providers" {
 				params := openai.AdminOrganizationWorkloadIdentityProviderListParams{Limit: openai.Int(limit)}

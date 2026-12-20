@@ -49,7 +49,7 @@ func directory[T any](ctx context.Context, a *Admin, path string, limit int, nex
 	}
 	q := url.Values{"limit": {strconv.Itoa(limit)}}
 	key := "cursor"
-	if path == "users" {
+	if path == "users" || path == "invites" {
 		key = "after"
 	}
 	if next != "" {
@@ -75,7 +75,7 @@ func directory[T any](ctx context.Context, a *Admin, path string, limit int, nex
 	result := DirectoryPage[T]{Data: raw.Data, HasMore: *raw.HasMore}
 	if result.HasMore {
 		result.Next = raw.Cursor
-		if path == "users" {
+		if path == "users" || path == "invites" {
 			result.Next = raw.LastID
 		}
 		if result.Next == "" || result.Next == next {
@@ -101,4 +101,19 @@ func (a *Admin) ListMembers(ctx context.Context, id string, limit int, next stri
 		return DirectoryPage[Member]{}, errors.New("invalid workspace group ID")
 	}
 	return directory(ctx, a, "groups/"+id+"/users", limit, next, func(m Member) bool { return m.ID != "" && m.Status != "" })
+}
+
+// Invite describes an invitation to a ChatGPT workspace.
+type Invite struct {
+	ID          string `json:"id"`
+	Email       string `json:"email"`
+	Status      string `json:"status"`
+	Role        string `json:"role"`
+	SeatType    string `json:"seat_type"`
+	SCIMManaged bool   `json:"is_scim_managed"`
+}
+
+// ListInvites reads one page of pending, expired and attributed accepted invitations.
+func (a *Admin) ListInvites(ctx context.Context, limit int, next string) (DirectoryPage[Invite], error) {
+	return directory(ctx, a, "invites", limit, next, func(v Invite) bool { return v.ID != "" && v.Status != "" && v.Email != "" })
 }
