@@ -16,7 +16,19 @@ const maxPromptBytes = 16 << 20
 
 func newResponsesCommand(app *application) *cobra.Command {
 	cmd := &cobra.Command{Use: "responses [prompt]", Args: cobra.ArbitraryArgs, Short: "Manage the OpenAI Responses API", RunE: app.runResponses}
-	create := &cobra.Command{Use: "create [prompt]", Short: "Create a response (reads stdin when no prompt is given)", RunE: app.runCreate}
+	create := &cobra.Command{Use: "create [prompt]", Short: "Create a response (reads stdin when no prompt is given)"}
+	create.Flags().Bool("events", false, "Stream Responses events as JSON Lines (one-shot only)")
+	create.RunE = func(cmd *cobra.Command, args []string) error {
+		events, _ := cmd.Flags().GetBool("events")
+		if events {
+			if app.sessionID != "" || cmd.Flags().Changed("output") || cmd.Flags().Changed("stream") && !app.stream {
+				return fmt.Errorf("--events requires a one-shot request without --output or --stream=false")
+			}
+			app.stream = true
+			app.output = "jsonl"
+		}
+		return app.runCreate(cmd, args)
+	}
 	app.sessionAttachmentFlag(create)
 	cmd.AddCommand(
 		&cobra.Command{Use: "chat", Short: "Start a Responses chat", Args: cobra.NoArgs, RunE: app.runResponses},
@@ -140,6 +152,11 @@ func streamResponse(ctx context.Context, client *openai.Client, params responses
 	defer stream.Close()
 	for stream.Next() {
 		event := stream.Current()
+		if format == "jsonl" {
+			if err := json.NewEncoder(out).Encode(json.RawMessage(event.RawJSON())); err != nil {
+				return err
+			}
+		}
 		switch event.Type {
 		case "response.output_text.delta", "response.refusal.delta":
 			if format == "text" {
@@ -150,6 +167,9 @@ func streamResponse(ctx context.Context, client *openai.Client, params responses
 		case "response.completed":
 			if err := responseError(&event.Response); err != nil {
 				return err
+			}
+			if format == "jsonl" {
+				return nil
 			}
 			if format == "json" {
 				return writeResponse(out, format, &event.Response)

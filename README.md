@@ -219,6 +219,7 @@ openai responses create 'Explain Go contexts'
 printf 'Explain Go contexts' | openai
 cat question.txt | openai responses create -
 openai responses create 'Explain Go contexts' --stream
+openai responses create 'Explain Go contexts' --events | jq -c '.type'
 openai responses create 'Explain Go contexts' --output json
 openai responses create 'Explain Go contexts' --stream --output json
 openai responses get resp_123 --output json
@@ -226,6 +227,8 @@ openai responses delete resp_123
 ```
 
 `--stream` prints text deltas as they arrive. With `--output json`, it emits one complete API response after successful completion, including usage and response ID. Failures go to stderr with a nonzero exit code; canceled commands exit with code 130. A truncated, failed, or incomplete stream is an error, even if partial text has already reached stdout.
+
+For [streaming events](https://developers.openai.com/api/docs/guides/streaming-responses), `--events` emits one JSON object per SDK event, including tool arguments and the terminal response. It implies streaming and is independent of `--stream -o json`, which prints only the completed response. Treat event logs as private. Check the exit status (use `pipefail` in Bash) before trusting partial output.
 
 One-shot creation sets `store: false`. Retrieval/deletion requires an existing response stored by another request. Web search is off by default for one-shot requests; add `--web-search` to enable it. The new interactive Responses chat also uses `store: false`, keeps native output items for same-endpoint replay, and only enables web search when requested.
 
