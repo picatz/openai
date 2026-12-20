@@ -86,3 +86,10 @@ func TestWorkerEnvironment(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDaemonStatusJSON(t *testing.T) {
+	out, _, err := executeTest(t, []string{"daemon", "status", "--history-dir", t.TempDir(), "-o", "json"}, "", nil)
+	if err != nil || strings.TrimSpace(out) != `{"running":false,"queued":0,"claimed":0}` {
+		t.Fatal(out, err)
+	}
+}

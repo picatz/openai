@@ -54,6 +54,14 @@ func newDaemonCommand(app *application) *cobra.Command {
 			}
 			ctx := cmd.Context()
 			switch cmd.Name() {
+			case "status":
+				if app.output == "json" {
+					s, err := q.Snapshot(ctx)
+					if err != nil {
+						return err
+					}
+					return json.NewEncoder(cmd.OutOrStdout()).Encode(s)
+				}
 			case "serve":
 				w, err := q.Start(ctx)
 				if notify && errors.Is(err, dotrun.ErrRunning) {

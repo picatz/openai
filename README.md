@@ -329,6 +329,14 @@ Use the same history directory, endpoint, organization and project, or the same 
 
 A worker survives closing the terminal while the machine and user session stay active. After reboot or forced exit, start a worker to process pending jobs. Interrupted runs are never retried automatically. Inspect saved replies and Dot history before resubmitting.
 
+For a supervised worker, have the OS start `openai daemon serve` as your normal user. Submit with `dots run --queue-only` and let the supervisor handle restarts. Use the absolute path to this binary. Keep credentials out of command lines and service definitions.
+
+- Linux systemd user unit — set `ExecStart=/absolute/path/openai daemon serve` and `Restart=on-failure`.
+- macOS LaunchAgent — set `ProgramArguments` to the executable path, `daemon`, and `serve` as three strings. Enable `RunAtLoad`.
+- Windows Task Scheduler — trigger at sign-in, set the program to the full path of `openai.exe`, and use arguments `daemon serve`. Disable the execution time limit for a persistent worker.
+
+Check `openai daemon status -o json` in the same account and history directory. `running` reports worker ownership, `queued` counts waiting jobs, and `claimed` counts unfinished jobs already taken by a worker. If a claim outlives its worker, check `openai dots runs` for interruption details.
+
 Preview expired logs with `openai dots prune editor --before 2025-01-01T00:00:00Z`. Omit the Dot name to include all Dots in this queue. Repeat with the same cutoff and `--apply` to permanently remove finished run metadata, prompts and replies. This leaves pending work and conversation history intact. If interrupted, rerun with the same cutoff.
 
 ## Interactive chat and local sessions
