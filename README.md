@@ -213,6 +213,17 @@ openai dots chat editor --chatgpt default
 
 Credentials are stored unencrypted in `picatz-openai/chatgpt/accounts.json` under the OS user configuration directory, with owner-only permissions on Unix. Protect this file and keep it out of synced folders and source control. Never share sign-in links.
 
+## Responses function calls
+
+Use [toolcall.Parse and toolcall.Output](toolcall/call.go) in Go, or process one item at a time with the offline CLI. This example uses [a sample call](examples/tools/call.json) and `jq`.
+
+```sh
+openai tools arguments extract_notes < examples/tools/call.json | jq -er '.notes'
+printf '%s' 'Release Friday' | openai tools output call_example
+```
+
+Choose the expected name in trusted code. Check the arguments and permissions before performing an action. The output command preserves stdin text, including trailing newlines. Use the original call ID when returning a result. Neither command executes tools or submits data.
+
 ## Responses
 
 With a terminal attached, `openai` or `openai responses chat` opens the Bubble Tea v2 Responses chat. `openai chat` opens the same interface using Chat Completions. One-shot commands and piped input use plain stdout without terminal control sequences:

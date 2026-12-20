@@ -54,6 +54,14 @@ func readPrompt(ctx context.Context, in io.Reader, args []string) (string, error
 		}
 		return prompt, nil
 	}
+	text, err := readBoundedText(ctx, in)
+	if err == nil && strings.TrimSpace(text) == "" {
+		return "", fmt.Errorf("prompt must not be empty; pass a prompt or pipe text on stdin")
+	}
+	return text, err
+}
+
+func readBoundedText(ctx context.Context, in io.Reader) (string, error) {
 	// Reading a pipe may block; cancellation must still let the process exit.
 	type result struct {
 		data []byte
@@ -70,9 +78,6 @@ func readPrompt(ctx context.Context, in io.Reader, args []string) (string, error
 		}
 		if len(r.data) > maxPromptBytes {
 			return "", fmt.Errorf("prompt exceeds 16 MiB")
-		}
-		if strings.TrimSpace(string(r.data)) == "" {
-			return "", fmt.Errorf("prompt must not be empty; pass a prompt or pipe text on stdin")
 		}
 		return string(r.data), nil
 	}
