@@ -30,6 +30,7 @@ func (app *application) addCommands(root *cobra.Command) {
 	root.PersistentFlags().StringVar(&app.historyDir, "history-dir", defaultHistoryDir(), "Local session history directory")
 	root.PersistentFlags().StringVar(&app.sessionID, "session", "", "Continue a local session ID, or use new to create one")
 	root.AddCommand(newComputerCommand())
+	root.AddCommand(newWebhooksCommand())
 	root.AddCommand(newStorageCommand(app))
 	root.AddCommand(newWorkspaceCommand(app, nil), newOrgCommand(app, nil), newDoctorCommand(app), newAuthCommand(), withPlanFlag(newDaemonCommand(app)))
 	root.AddCommand(withPlanFlag(app.nativeDots()))
