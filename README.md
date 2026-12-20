@@ -150,10 +150,13 @@ Each call fetches one page of 1–100 items. For users and projects, check `has_
 ```sh
 openai models list
 openai models get gpt-4o -o json
+openai models check --through 2027-03-01 -o json
 openai models list --base-url http://localhost:11434/v1
 ```
 
 These read-only calls use the selected API endpoint. Set credentials appropriate for that endpoint before switching. The table shows ownership and announced shutdown dates where available. JSON preserves provider-specific fields. For ChatGPT plan models use `openai auth models`.
+
+Use `models check [id]` to check the selected model through today (UTC) or an explicit date. An announced shutdown on or before that date exits nonzero. A missing `shutdown_date` also exits nonzero with status `unknown`. An explicit null means `unannounced`. This checks published metadata only. It cannot guarantee access or future availability.
 
 ## Offline diagnostics
 
