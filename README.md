@@ -284,6 +284,17 @@ To answer one `read_file` call, choose the conversation, label and expected call
 openai dots files answer editor notes.md --call-id call_example < examples/tools/read-file.json
 ```
 
+### Share one saved file over MCP
+
+Configure a trusted MCP host to run the native binary with these arguments as a foreground stdio server.
+
+```sh
+openai dots files serve editor notes.md
+openai sessions files serve "$session_id" notes.md
+```
+
+This grants repeated reads of the selected snapshot until the process exits. The server loads it once. Stop the process to revoke access, even after deleting or replacing the file. The host can retain or forward the text. Treat content as untrusted input. The peer gets one `read_file` tool with one permitted `name`. No directory access, network listener, command execution or background worker is involved. In Go use `toolcall.ServeSnapshot(ctx, in, out, label, text)` with dedicated streams.
+
 ## Responses
 
 With a terminal attached, `openai` or `openai responses chat` opens the Bubble Tea v2 Responses chat. `openai chat` opens the same interface using Chat Completions. One-shot commands and piped input use plain stdout without terminal control sequences:

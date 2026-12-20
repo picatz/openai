@@ -153,3 +153,26 @@ func TestAnswerSavedFile(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotCLI(t *testing.T) {
+	dir := t.TempDir()
+	run := func(data string, args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append(args, "--history-dir", dir), data, func(*http.Request) (*http.Response, error) { t.Fatal("network"); return nil, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	run("", "dots", "create", "editor")
+	run("visible", "dots", "files", "add", "editor", "one")
+	run("private", "dots", "files", "add", "editor", "two")
+	out := run(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_file","arguments":{"name":"two"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_file","arguments":{"name":"one"}}}
+`, "dots", "files", "serve", "editor", "one")
+	if strings.Contains(out, "private") || !strings.Contains(out, "visible") || !strings.Contains(out, "-32602") {
+		t.Fatal(out)
+	}
+}

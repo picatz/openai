@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"os"
+	"runtime"
 	"slices"
 
 	"github.com/picatz/openai/internal/conversation"
@@ -23,6 +26,7 @@ func (app *application) historyFiles(dot bool, open func() (dotStore, error)) *c
 	list := &cobra.Command{Use: "list " + target, Short: "List file labels and byte counts", Args: cobra.ExactArgs(1)}
 	read := &cobra.Command{Use: "read " + target + " <file>", Short: "Write saved text to stdout", Args: cobra.ExactArgs(2)}
 	answer := &cobra.Command{Use: "answer " + target + " <label>", Short: "Answer a read_file call from stdin using only the authorized label", Args: cobra.ExactArgs(2)}
+	serve := &cobra.Command{Use: "serve " + target + " <label>", Short: "Expose one saved snapshot over MCP stdio until EOF", Args: cobra.ExactArgs(2)}
 	var expectedID string
 	answer.Flags().StringVar(&expectedID, "call-id", "", "Expected function call ID (required)")
 	_ = answer.MarkFlagRequired("call-id")
@@ -60,9 +64,19 @@ func (app *application) historyFiles(dot bool, open func() (dotStore, error)) *c
 		}
 		name := args[1]
 		text, ok := s.Files[name]
-		if cmd == read || cmd == answer {
+		if cmd == read || cmd == answer || cmd == serve {
 			if !ok {
 				return errors.New("unknown local file")
+			}
+			if cmd == serve {
+				if cmd.Flags().Changed("output") {
+					return errors.New("MCP stdio owns stdout")
+				}
+				if f, ok := cmd.InOrStdin().(*os.File); ok {
+					stop := context.AfterFunc(cmd.Context(), func() { f.Close() })
+					defer stop()
+				}
+				return toolcall.ServeSnapshot(cmd.Context(), cmd.InOrStdin(), out, name, text)
 			}
 			if cmd == answer {
 				raw, err := readBoundedText(cmd.Context(), cmd.InOrStdin())
@@ -103,7 +117,12 @@ func (app *application) historyFiles(dot bool, open func() (dotStore, error)) *c
 		return err
 	}
 	add.RunE, read.RunE, list.RunE, answer.RunE = run, run, run, run
-	for _, cmd := range []*cobra.Command{add, read, list, answer, app.deleteHistory(dot, true, open)} {
+	commands := []*cobra.Command{add, read, list, answer, app.deleteHistory(dot, true, open)}
+	if runtime.GOARCH != "wasm" {
+		serve.RunE = run
+		commands = append(commands, serve)
+	}
+	for _, cmd := range commands {
 		cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {
 			for _, flag := range []string{"session", "temporary", "legacy", "stream", "web-search", "model"} {
 				if cmd.Flags().Changed(flag) {
