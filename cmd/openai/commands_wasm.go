@@ -39,3 +39,6 @@ func (app *application) runCreate(cmd *cobra.Command, args []string) error {
 }
 
 var browserDots func() (dotStore, error)
+
+// WASM hosts only persist named Dots.
+func (*application) sessionAttachmentFlag(*cobra.Command) {}

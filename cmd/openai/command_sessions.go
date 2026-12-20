@@ -100,11 +100,11 @@ func newSessionsCommand(app *application) *cobra.Command {
 // runSessionPrompt shares the same transport and durable history as the TUI.
 // A failed/canceled request never modifies the saved conversation.
 func (app *application) runSessionPrompt(cmd *cobra.Command, args []string, api conversation.API) error {
-	prompt, err := readPrompt(cmd.Context(), cmd.InOrStdin(), args)
+	session, store, err := app.session(api)
 	if err != nil {
 		return err
 	}
-	session, store, err := app.session(api)
+	prompt, err := readSessionInput(cmd, args, session)
 	if err != nil {
 		return err
 	}

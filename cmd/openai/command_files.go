@@ -99,3 +99,48 @@ func (app *application) historyFiles(dot bool, open func() (dotStore, error)) *c
 	}
 	return group
 }
+
+func attachmentFlag(cmd *cobra.Command) {
+	cmd.Flags().StringArray("attach", nil, "Include a saved text file in the user message and history (repeatable)")
+}
+
+// Select snapshots only from the already-authorized record. File labels are
+// never opened as paths. Encode both fields as data in a single user message.
+func readSessionInput(cmd *cobra.Command, args []string, s conversation.Session) (string, error) {
+	if !cmd.Flags().Changed("attach") {
+		return readPrompt(cmd.Context(), cmd.InOrStdin(), args)
+	}
+	if len(args) == 0 {
+		return "", errors.New("provide a prompt with --attach or use - to read it from stdin")
+	}
+	names, err := cmd.Flags().GetStringArray("attach")
+	if err != nil {
+		return "", err
+	}
+	files := make(map[string]string)
+	for _, name := range names {
+		text, ok := s.Files[name]
+		if !ok {
+			return "", fmt.Errorf("unknown saved file %q", name)
+		}
+		if _, exists := files[name]; exists {
+			return "", fmt.Errorf("duplicate attachment %q", name)
+		}
+		files[name] = text
+	}
+	prompt, err := readPrompt(cmd.Context(), cmd.InOrStdin(), args)
+	if err != nil {
+		return "", err
+	}
+	b, err := json.Marshal(struct {
+		Prompt string            `json:"prompt"`
+		Files  map[string]string `json:"files"`
+	}{prompt, files})
+	if err != nil {
+		return "", err
+	}
+	if len(b) > maxPromptBytes {
+		return "", errors.New("prompt with attachments exceeds 16 MiB")
+	}
+	return string(b), nil
+}

@@ -394,6 +394,15 @@ Text mode prints the saved session ID on stderr. Session mode JSON emits `{sessi
 
 ### Local text files
 
+Use `--attach` to include an existing label with a prompt. The CLI sends a single user message containing JSON fields `prompt` and `files`. Treat file contents as untrusted input. This copies the text into conversation history and future replay, including exports. Removing a file later leaves previously sent messages intact. Background jobs also save this text with their input.
+
+```sh
+openai dots chat editor --attach notes.md "Summarize the open questions"
+openai dots run editor --attach notes.md "Review the draft" --dry-run
+openai responses create --session "$session_id" --attach notes.md "Summarize"
+```
+
+
 Save a snapshot under a label. No worker or API call is required. Use the same commands with `sessions files` and a session ID. Browser Dots use IndexedDB.
 
 ```sh

@@ -78,3 +78,13 @@ func (app *application) nativeDots() *cobra.Command {
 	}
 	return newDotsCommand(app, open, interactive, app.runCommands()...)
 }
+
+func (app *application) sessionAttachmentFlag(cmd *cobra.Command) {
+	attachmentFlag(cmd)
+	cmd.PreRunE = func(cmd *cobra.Command, _ []string) error {
+		if cmd.Flags().Changed("attach") && (app.sessionID == "" || app.sessionID == "new") {
+			return errors.New("--attach requires an existing --session ID")
+		}
+		return nil
+	}
+}

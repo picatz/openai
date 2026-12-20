@@ -40,7 +40,7 @@ func (app *application) runCommands() []*cobra.Command {
 		if _, _, tty := terminalFiles(cmd); tty && len(args) == 1 {
 			return errors.New("provide a prompt or pipe it on stdin")
 		}
-		prompt, err := readPrompt(cmd.Context(), cmd.InOrStdin(), args[1:])
+		prompt, err := readSessionInput(cmd, args[1:], s)
 		if err != nil {
 			return err
 		}
@@ -73,6 +73,7 @@ func (app *application) runCommands() []*cobra.Command {
 		}
 		return errors.Join(err, launchErr)
 	}}
+	attachmentFlag(submit)
 	submit.Flags().BoolVar(&dryRun, "dry-run", false, "Preview destination, history and tools without sending or queuing work")
 	submit.Flags().StringVar(&created, "if-created", "", "Require the Dot creation timestamp from --dry-run")
 	submit.Flags().IntVar(&revision, "if-revision", 0, "Require the reviewed starting revision before dispatch")
@@ -229,7 +230,9 @@ func (app *application) previewRun(cmd *cobra.Command, job dotrun.Job, revision,
 	if job.WebSearch {
 		tools = append(tools, "web_search")
 	}
+	names, _ := cmd.Flags().GetStringArray("attach")
 	preview := struct {
+		Attachments []string `json:"attachments,omitempty"`
 		dotrun.Job
 		Endpoint      string   `json:"endpoint"`
 		RevisionNow   int      `json:"revision"`
@@ -238,9 +241,14 @@ func (app *application) previewRun(cmd *cobra.Command, job dotrun.Job, revision,
 		QueueOnly     bool     `json:"queue_only"`
 		ProviderTools []string `json:"provider_tools"`
 		LocalTools    []string `json:"local_tools"`
-	}{job, app.endpoint(), revision, messages, steps, queueOnly, tools, []string{}}
+	}{names, job, app.endpoint(), revision, messages, steps, queueOnly, tools, []string{}}
 	if app.output == "json" {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(preview)
+	}
+	if len(names) > 0 {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Attached files:", strings.Join(names, ", ")); err != nil {
+			return err
+		}
 	}
 	search := "none"
 	if job.WebSearch {
