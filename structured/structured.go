@@ -49,8 +49,25 @@ func Generate[T any](ctx context.Context, svc *responses.ResponseService, model,
 	if err != nil {
 		return zero, err
 	}
+	return Decode[T](r)
+}
+
+var (
+	// ErrNotCompleted indicates a missing or non-completed response.
+	// Inspect Response.Status to distinguish pending, incomplete and failed requests.
+	ErrNotCompleted = errors.New("structured response did not complete")
+	// ErrRefused indicates a refusal in a completed response.
+	ErrRefused = errors.New("model refused the structured request")
+)
+
+// Decode reads a single JSON object from a completed Responses API result.
+// It skips reasoning items and rejects tool calls, multiple outputs and
+// unknown struct fields. It does not validate a schema or check required
+// fields. On error Decode returns the zero value of T.
+func Decode[T any](r *responses.Response) (T, error) {
+	var zero T
 	if r == nil || r.Status != "completed" {
-		return zero, errors.New("structured response did not complete")
+		return zero, ErrNotCompleted
 	}
 	var body jsontext.Value
 	for _, item := range r.Output {
@@ -62,7 +79,7 @@ func Generate[T any](ctx context.Context, svc *responses.ResponseService, model,
 		}
 		for _, part := range item.Content {
 			if part.Type == "refusal" {
-				return zero, errors.New("model refused the structured request")
+				return zero, ErrRefused
 			}
 			if part.Type != "output_text" || body != nil {
 				return zero, errors.New("expected exactly one structured result")

@@ -328,6 +328,8 @@ A native one-shot request sends the schema to the endpoint and emits only the re
 
 In Go, pass a schema from `structured.ReadSchema(r)` to `structured.Generate[Summary](ctx, &client.Responses, model, prompt, schema)`. A tagged struct rejects unknown fields. Check required values separately.
 
+If you already have a response from the SDK or [hosted.Wait](hosted), use [structured.Decode](structured) without another API call. Check `errors.Is(err, structured.ErrRefused)` for refusals. For `structured.ErrNotCompleted`, inspect the response status.
+
 ### Hosted background responses
 
 Use [background mode](https://developers.openai.com/api/docs/guides/background) with an API project. The server continues working when your terminal closes. Keep the returned ID and use the same endpoint and project to retrieve it. No local worker runs.
