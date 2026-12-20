@@ -23,6 +23,8 @@ go build -o ./picatz-openai ./cmd/openai
 
 For API commands, set `OPENAI_API_KEY` in your environment. Obtain a key from the [OpenAI platform](https://platform.openai.com/). Requests use your account and may incur API charges. Never commit keys or paste them into bug reports. `openai codex` uses the separately installed Codex CLI's authentication.
 
+To prepare native binaries from a clean tag on Linux, run `scripts/dist.sh ../openai-dist` with a new directory outside the checkout. This builds Linux, macOS and Windows for amd64 and arm64, including the Git revision, license and SHA-256 checksums. Verify with `(cd ../openai-dist && sha256sum -c SHA256SUMS)`. Checksums detect corruption. They do not authenticate the publisher. Nothing is uploaded.
+
 ### WebAssembly
 
 From a checkout, build the CLI for a JavaScript host with Go’s matching `wasm_exec.js` runtime.
