@@ -5,6 +5,7 @@ package conversation
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"time"
 	"uuid"
 )
@@ -37,6 +38,7 @@ type Session struct {
 	ResponsesItems []json.RawMessage `json:"responses_items,omitempty"`
 	Messages       []Message         `json:"messages"`
 	Usage          Usage             `json:"usage"`
+	Files          map[string]string `json:"files,omitempty"` // Local text snapshots, never part of a Request.
 	LastResponseID string            `json:"last_response_id,omitempty"`
 }
 
@@ -45,6 +47,7 @@ func New(api API, endpoint, model string) Session {
 	return Session{Version: 1, ID: uuid.NewV7().String(), API: api, Endpoint: endpoint, Model: model, Created: now, Updated: now}
 }
 func (s Session) Clone() Session {
+	s.Files = maps.Clone(s.Files)
 	s.Messages = append([]Message(nil), s.Messages...)
 	s.ResponsesItems = CloneItems(s.ResponsesItems)
 	return s

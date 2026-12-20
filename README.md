@@ -392,6 +392,21 @@ Session titles include the beginning of the first prompt. Use `sessions list --i
 
 Text mode prints the saved session ID on stderr. Session mode JSON emits `{session_id,response_id,text,usage,saved}`. Resume with the original model, API command, and base URL. Only successful responses are committed; save failures report an error and leave the reply available in output/the UI. Provider support for native item replay varies; unsupported features surface as API errors, without silently stripping state or switching providers.
 
+### Local text files
+
+Save a snapshot under a label. No worker or API call is required. Use the same commands with `sessions files` and a session ID. Browser Dots use IndexedDB.
+
+```sh
+openai dots files add editor notes.md < notes.md
+openai dots files list editor
+openai dots files read editor notes.md
+openai dots files delete editor notes.md    # preview, then repeat with the displayed flags
+```
+
+Labels are local names, never paths. Adding an existing label fails. Each record holds up to 32 UTF-8 files of at most 1 MiB each, subject to the 8 MiB total record limit including history. Adding or removing files changes the record revision. Clients predating file support cannot open a record while it holds files.
+
+Files stay out of model requests and transcript exports unless you explicitly include their text in a message. Deleting the conversation also deletes its files. Save a separate copy of anything you need to keep. To send one file as the next message, pipe `openai dots files read editor notes.md | openai dots chat editor -`. Sent text becomes part of the transcript.
+
 ### Move a transcript
 
 Exported JSON contains the model, endpoint, API, instructions and visible messages. It omits credentials, provider replay items, account state, usage counters and run history. Treat the contents as private. Review instructions before importing someone else's transcript.

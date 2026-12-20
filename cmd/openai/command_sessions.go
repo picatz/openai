@@ -84,6 +84,7 @@ func newSessionsCommand(app *application) *cobra.Command {
 			return err
 		}
 		if app.output == "json" {
+			s.Files = nil // Only files read reveals local snapshots.
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(s)
 		}
 		for _, m := range s.Messages {

@@ -77,8 +77,11 @@ func decodeSession(id string, data []byte) (Session, error) {
 	if err := json.Unmarshal(data, &session); err != nil {
 		return session, fmt.Errorf("decode session %s: %w", id, err)
 	}
-	if session.Version != 1 || session.ID != id || session.Revision < 1 || (session.API != Chat && session.API != Responses) || session.Model == "" {
+	if session.Version != session.storageVersion() || session.ID != id || session.Revision < 1 || (session.API != Chat && session.API != Responses) || session.Model == "" {
 		return Session{}, fmt.Errorf("invalid or unsupported session %s", id)
+	}
+	if err := session.validateFiles(); err != nil {
+		return Session{}, err
 	}
 	for _, m := range session.Messages {
 		if m.Role != "system" && m.Role != "user" && m.Role != "assistant" {
@@ -180,7 +183,11 @@ func (s Store) Save(session *Session) error {
 }
 
 func encodeNext(session *Session) (Session, []byte, error) {
+	if err := session.validateFiles(); err != nil {
+		return Session{}, nil, err
+	}
 	next := session.Clone()
+	next.Version = next.storageVersion()
 	next.Revision++
 	next.Updated = time.Now().UTC()
 	data, err := json.MarshalIndent(next, "", "  ")

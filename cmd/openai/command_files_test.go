@@ -1,0 +1,86 @@
+//go:build !wasm
+
+package main
+
+import (
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestLocalFiles(t *testing.T) {
+	dir := t.TempDir()
+	run := func(ok bool, input string, args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append(args, "--history-dir", dir), input, func(*http.Request) (*http.Response, error) { t.Fatal("unexpected request"); return nil, nil })
+		if (err == nil) != ok {
+			t.Fatal(args, err)
+		}
+		return out
+	}
+	run(true, "", "dots", "create", "demo")
+	id := strings.TrimSpace(run(true, run(true, "", "dots", "export", "demo"), "sessions", "import"))
+	for _, record := range []struct{ kind, id string }{{"dots", "demo"}, {"sessions", id}} {
+		k, id := record.kind, record.id
+		const text = "private π\n"
+		run(true, text, k, "files", "add", id, "a.txt")
+		run(false, "replace", k, "files", "add", id, "a.txt")
+		for _, bad := range []string{"\x00", "\xff", strings.Repeat("x", 1<<20+1)} {
+			run(false, bad, k, "files", "add", id, "bad")
+		}
+		run(false, "content", k, "files", "add", id, "../bad")
+		if got := run(true, "", k, "files", "list", id, "-o", "json"); strings.TrimSpace(got) != `[{"name":"a.txt","bytes":11}]` {
+			t.Fatal(got)
+		}
+		if got := run(true, "", k, "files", "read", id, "a.txt"); got != text {
+			t.Fatal("file changed")
+		}
+		if strings.Contains(run(true, "", k, "export", id), "private") {
+			t.Fatal("export leaked file")
+		}
+		if k == "sessions" && strings.Contains(run(true, "", k, "show", id, "-o", "json"), "private") {
+			t.Fatal("show leaked file")
+		}
+		flags := confirmDelete(t, run(true, "", k, "files", "delete", id, "a.txt", "-o", "json"))
+		if k == "sessions" {
+			flags = flags[:3]
+		}
+		remove := []string{k, "files", "delete", id, "a.txt"}
+		run(false, "", append(remove, "--apply")...)
+		run(true, "second", k, "files", "add", id, "b")
+		run(false, "", append(remove, flags...)...)
+		flags[2] = "3"
+		run(true, "", append(remove, flags...)...)
+		run(false, "", k, "files", "read", id, "a.txt")
+		if run(true, "", k, "files", "read", id, "b") != "second" {
+			t.Fatal("lost sibling file")
+		}
+	}
+}
+
+func TestDotFilesStayLocal(t *testing.T) {
+	dir := t.TempDir()
+	calls := 0
+	run := func(input string, args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append(args, "--history-dir", dir), input, func(r *http.Request) (*http.Response, error) {
+			calls++
+			b, err := io.ReadAll(r.Body)
+			if err != nil || strings.Contains(string(b), "private") {
+				t.Fatal("unexpected file content in request", err)
+			}
+			return fakeResponse(r, 200, "text/event-stream", "data: "+`{"type":"response.completed","response":`+responseFixture+"}\n\n"), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	run("", "dots", "create", "demo")
+	run("private", "dots", "files", "add", "demo", "private.txt")
+	run("", "dots", "chat", "demo", "hello")
+	if run("", "dots", "files", "read", "demo", "private.txt") != "private" || calls != 1 {
+		t.Fatal("lost file or unexpected request")
+	}
+}
