@@ -306,6 +306,30 @@ Set `OPENAI_PROFILE_LAB_API_KEY`, `OPENAI_PROFILE_LAB_ORG_ID` and `OPENAI_PROFIL
 
 Use the same profile on sessions, Dots and worker commands. Each name has its own history under `profiles/` in the history directory. Stop workers before rotating credentials. Use a fresh profile name for a different account. Live and other inference commands can use the same endpoint and credentials. ChatGPT plan login, Codex and admin commands have independent authentication.
 
+### Cloud Responses endpoints
+
+Use short-lived bearer credentials from your cloud tooling. These examples assume access to the model in the specified region or project. Each credential is assigned to one CLI invocation. The CLI does not refresh cloud credentials or perform AWS request signing.
+
+[Amazon Bedrock Mantle](https://developers.openai.com/api/docs/guides/amazon-bedrock) uses a regional endpoint and prefixed model ID.
+
+```sh
+OPENAI_PROFILE_AWS_BASE_URL=https://bedrock-mantle.us-east-1.api.aws/openai/v1 \
+OPENAI_PROFILE_AWS_MODEL=openai.gpt-6-luna \
+OPENAI_PROFILE_AWS_API_KEY="${AWS_BEARER_TOKEN_BEDROCK:?}" \
+openai responses create --profile aws 'Explain a Go context'
+```
+
+[Google Cloud](https://developers.openai.com/api/docs/guides/google-cloud) includes the trusted project ID in the endpoint path.
+
+```sh
+OPENAI_PROFILE_GCP_BASE_URL="https://aiplatform.googleapis.com/v1/projects/${PROJECT_ID:?}/locations/global/publishers/openai/v1" \
+OPENAI_PROFILE_GCP_MODEL=gpt-6-luna \
+OPENAI_PROFILE_GCP_API_KEY="${GOOGLE_CLOUD_ACCESS_TOKEN:?}" \
+openai responses create --profile gcp 'Explain a Go context'
+```
+
+Check each provider's API coverage before using tools or storage commands.
+
 ### Chat Completions and local models
 
 An OpenAI-compatible Chat Completions server can be selected with:
