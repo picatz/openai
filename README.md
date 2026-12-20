@@ -56,6 +56,29 @@ go run ./examples/offline ./picatz-openai
 
 The [example](examples/offline/main.go) starts a temporary loopback API, runs diagnostics and model discovery, submits a two-turn Dot and checks the final reply. It uses synthetic credentials and isolated history, prints the commands and JSON result, then cleans up. A successful run exits with code zero. No paid API calls or installed model are required.
 
+## Workflows
+
+A workflow pipes stdin through up to 32 steps. Each step receives only the preceding value. Try the [offline example](examples/workflow/extract.json) with the native CLI.
+
+```sh
+printf '%s' '{"notes":"Release Friday","other":"private"}' |
+  openai workflow run examples/workflow/extract.json --trace -o json
+```
+
+`json.get` selects a literal object key named in `with`. `json.string` converts a JSON string to text. `respond` sends text to the selected Responses endpoint with `with` as instructions, storage disabled and no model tools. The [brief example](examples/workflow/brief.json) sends only the selected notes.
+
+```sh
+openai workflow check examples/workflow/brief.json
+# After reviewing the steps, endpoint and model, copy approval into APPROVAL.
+openai workflow run examples/workflow/brief.json --approve "$APPROVAL" < meeting.json
+```
+
+Check is offline. The fingerprint pins the reviewed configuration. It is public and reusable with different inputs. Keep approval under operator control. Never automatically approve an agent's proposed plan. Review the endpoint's credentials and data policy before sending private data. Recheck after changing the plan, model or endpoint.
+
+Only the final value goes to stdout. Use `-o json` for a JSON value and `--trace` for step names on stderr. Plans are limited to 64 KiB, values to 16 MiB. The whole run shares `--timeout` (default 2 minutes). Failure stops the pipeline without retries or rollback.
+
+Go hosts can [compile their own tool set](workflow/workflow_test.go) and authorize each call using its exact input. Tool implementations run with the host's privileges. Keep the registry and policy outside untrusted plans.
+
 ## ChatGPT workspace access reviews
 
 Use the same workspace UUID and a dedicated ChatGPT admin key with `chatgpt.enterprise.user.read` for active members or `chatgpt.enterprise.directory.read` for groups and membership.
