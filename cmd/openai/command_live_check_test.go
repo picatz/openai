@@ -338,3 +338,29 @@ func TestLiveCheckPreservesExactHeaderValidation(t *testing.T) {
 		t.Fatalf("stdout=%q err=%v", out, err)
 	}
 }
+
+func TestLiveInstructionsStdin(t *testing.T) {
+	dir, args := liveCheckFixture(t)
+	args = append(args, "--instructions-stdin")
+	for _, tc := range []struct {
+		input, flag string
+		ok          bool
+	}{
+		{"private instructions\n", "", true},
+		{"private instructions", "--controls", false},
+		{"private instructions", "--instructions=override", false},
+		{strings.Repeat("a", (16<<10)+1), "", false},
+		{"\xff", "", false},
+		{" ", "", false},
+	} {
+		argv := args
+		if tc.flag != "" {
+			argv = append(argv, tc.flag)
+		}
+		out, stderr, err := executeTest(t, argv, tc.input, nil)
+		if (err == nil) != tc.ok || strings.Contains(out+stderr, "private instructions") {
+			t.Fatal("unexpected check result", err)
+		}
+		assertLiveCheckUnchanged(t, dir)
+	}
+}

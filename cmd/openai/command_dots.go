@@ -34,6 +34,7 @@ type dotStore interface {
 func newDotsCommand(app *application, open func() (dotStore, error), interactive func(*cobra.Command, conversation.Session) error, extra ...*cobra.Command) *cobra.Command {
 	dots := &cobra.Command{Use: "dots", Short: "Keep named conversations with their own instructions and history"}
 	var api, instructions, from string
+	var stdinInstructions bool
 	var store dotStore
 	prepare := func(cmd *cobra.Command, _ []string) error {
 		for _, name := range []string{"session", "legacy", "temporary"} {
@@ -77,6 +78,13 @@ func newDotsCommand(app *application, open func() (dotStore, error), interactive
 			if strings.TrimSpace(model) == "" {
 				return errors.New("model must not be blank")
 			}
+			if stdinInstructions {
+				text, err := readInstructions(cmd, 1<<20)
+				if err != nil {
+					return err
+				}
+				instructions = text
+			}
 			s := conversation.New(protocol, app.endpoint(), model)
 			s.ID = args[0]
 			if instructions != "" {
@@ -98,6 +106,7 @@ func newDotsCommand(app *application, open func() (dotStore, error), interactive
 	create.Flags().StringVar(&from, "from", "", "Copy settings and instructions from a Dot without its conversation")
 	create.Flags().StringVar(&api, "api", "responses", "API protocol (responses or chat)")
 	create.Flags().StringVar(&instructions, "instructions", "", "System instructions saved with this Dot")
+	create.Flags().BoolVar(&stdinInstructions, "instructions-stdin", false, "Read system instructions from stdin (up to 1 MiB)")
 	list := &cobra.Command{
 		Use: "list", Short: "List Dots without showing conversation content", Args: cobra.NoArgs, PreRunE: prepare,
 		RunE: func(cmd *cobra.Command, _ []string) error {

@@ -36,10 +36,20 @@ func newLiveCommand(app *application) *cobra.Command {
 	var inputPath, outputPath, model, backendModel, voice, instructions, eventLogPath string
 	var rate, backendMaxTokens int
 	var duration, listenAfter time.Duration
-	var controls, check bool
+	var controls, check, stdinInstructions bool
 	cmd := &cobra.Command{Use: "live", Short: "Run a bounded GPT-Live session with explicit PCM files", Args: validateLiveArgs, RunE: func(cmd *cobra.Command, args []string) error {
 		if app.webSearch {
 			return fmt.Errorf("web-search tools are not configured in this bounded Live client")
+		}
+		if stdinInstructions {
+			if controls {
+				return errors.New("--instructions-stdin and --controls both require stdin")
+			}
+			text, err := readInstructions(cmd, 16<<10)
+			if err != nil {
+				return err
+			}
+			instructions = text
 		}
 		if len(instructions) > 16<<10 {
 			return fmt.Errorf("Live conversation instructions exceed 16 KiB")
@@ -217,6 +227,7 @@ service access, and devices are not verified. Use --output json for a JSON repor
 	cmd.Flags().StringVar(&backendModel, "backend-model", "gpt-6-luna", "Responses delegation model (no tools configured)")
 	cmd.Flags().StringVar(&voice, "voice", "marin", "Live voice")
 	cmd.Flags().StringVar(&instructions, "instructions", "", "Short conversation instructions")
+	cmd.Flags().BoolVar(&stdinInstructions, "instructions-stdin", false, "Read conversation instructions from stdin (up to 16 KiB, incompatible with --controls)")
 	cmd.Flags().IntVar(&backendMaxTokens, "backend-max-output-tokens", 1024, "Maximum backend output tokens (16 to 16384)")
 	cmd.Flags().IntVar(&rate, "sample-rate", 24000, "Raw PCM sample rate: 16000 or 24000")
 	cmd.Flags().DurationVar(&duration, "duration", time.Minute, "Hard session duration limit (maximum 10m)")

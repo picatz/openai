@@ -132,3 +132,23 @@ func TestDotSettingsWithoutHistory(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestDotInstructionsStdin(t *testing.T) {
+	dir := t.TempDir()
+	run := func(input string, args ...string) string {
+		t.Helper()
+		out, _, err := executeTest(t, append([]string{"dots", "--history-dir", dir}, args...), input, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	run("", "create", "source", "--instructions", "original")
+	const input = "private\nnotes\n"
+	if out := run(input, "create", "copy", "--from", "source", "--instructions-stdin"); strings.Contains(out, "private") {
+		t.Fatal("echoed instructions")
+	}
+	if out := run("", "inspect", "copy", "--instructions", "-o", "json"); !strings.Contains(out, `"instructions":"private\nnotes\n"`) {
+		t.Fatal(out)
+	}
+}
