@@ -76,6 +76,8 @@ jq -er '.ticket | select(type == "string")' < issue.json |
 
 Keep permission checks and retries in your script or Go application. Treat model output as data and review any action before granting access.
 
+For automation, put `--json-errors` before the command. On failure the final stderr line is redacted JSON such as `{"error":"rate_limit","exit":5}`. Stdout keeps its usual format. In this mode the exit codes are 2 for flag parsing or unknown prompt commands, 3 for SDK authentication errors, 4 for forbidden requests, 5 for rate limits, 6 for other SDK API errors, 124 for timeouts, 130 for cancellation and 1 for other failures. Earlier diagnostics from commands and subprocesses can still be plain text.
+
 ## ChatGPT workspace access reviews
 
 Use the same workspace UUID and a dedicated ChatGPT admin key with `chatgpt.enterprise.user.read` for active members or `chatgpt.enterprise.directory.read` for groups and membership.
