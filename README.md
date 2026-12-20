@@ -6,6 +6,8 @@ For general API scripting, see the [official OpenAI CLI](https://developers.open
 
 ## Install
 
+Use `openai --version` to confirm which CLI is on your PATH. `openai version -o json` reports the module, version, available revision, Go runtime and target platform without reading API credentials.
+
 Requires Go 1.27.1 or newer. If you want this project to provide the `openai` command, run
 
 ```sh
