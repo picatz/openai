@@ -197,11 +197,11 @@ Credentials are stored unencrypted in `picatz-openai/chatgpt/accounts.json` unde
 Use [toolcall.Parse and toolcall.Output](toolcall/call.go) in Go, or process one item at a time with the offline CLI. This example uses [a sample call](examples/tools/call.json) and `jq`.
 
 ```sh
-openai tools arguments extract_notes < examples/tools/call.json | jq -er '.notes'
+openai tools arguments extract_notes --call-id call_example < examples/tools/call.json | jq -er '.notes'
 printf '%s' 'Release Friday' | openai tools output call_example
 ```
 
-Choose the expected name in trusted code. Check the arguments and permissions before performing an action. The output command preserves stdin text, including trailing newlines. Use the original call ID when returning a result. Neither command executes tools or submits data.
+Choose the expected name and optional `--call-id` in trusted code. In Go, `toolcall.Decode[T]` decodes directly into a struct and rejects unknown fields. Validate required values and handle duplicate calls in your application. Check the arguments and permissions before performing an action. The output command preserves stdin text, including trailing newlines. Use the original call ID when returning a result. Neither command executes tools or submits data.
 
 ## Responses
 

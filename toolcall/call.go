@@ -73,3 +73,18 @@ func Output(id, result string) (jsontext.Value, error) {
 	}
 	return b, nil
 }
+
+// Decode parses a direct call into a host-defined argument type. Use a struct
+// with explicit JSON tags to reject unknown fields. Check required fields,
+// permissions and duplicate IDs in trusted code before doing any work.
+func Decode[T any](raw []byte, expected string) (id string, args T, err error) {
+	c, err := Parse(raw, expected)
+	if err != nil {
+		return "", args, err
+	}
+	if err := json.Unmarshal(c.Arguments, &args, json.RejectUnknownMembers(true)); err != nil {
+		var zero T
+		return "", zero, errors.New("arguments do not match the expected type")
+	}
+	return c.ID, args, nil
+}
