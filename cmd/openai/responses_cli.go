@@ -30,6 +30,7 @@ func newResponsesCommand(app *application) *cobra.Command {
 		return app.runCreate(cmd, args)
 	}
 	app.sessionAttachmentFlag(create)
+	app.addBackgroundCommands(cmd)
 	cmd.AddCommand(
 		&cobra.Command{Use: "chat", Short: "Start a Responses chat", Args: cobra.NoArgs, RunE: app.runResponses},
 		create,

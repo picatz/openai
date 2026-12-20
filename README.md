@@ -230,7 +230,22 @@ openai responses delete resp_123
 
 For [streaming events](https://developers.openai.com/api/docs/guides/streaming-responses), `--events` emits one JSON object per SDK event, including tool arguments and the terminal response. It implies streaming and is independent of `--stream -o json`, which prints only the completed response. Treat event logs as private. Check the exit status (use `pipefail` in Bash) before trusting partial output.
 
-One-shot creation sets `store: false`. Retrieval/deletion requires an existing response stored by another request. Web search is off by default for one-shot requests; add `--web-search` to enable it. The new interactive Responses chat also uses `store: false`, keeps native output items for same-endpoint replay, and only enables web search when requested.
+One-shot creation sets `store: false`. Retrieval requires an available response ID. Web search is off by default for one-shot requests; add `--web-search` to enable it. The new interactive Responses chat also uses `store: false`, keeps native output items for same-endpoint replay, and only enables web search when requested.
+
+### Hosted background responses
+
+Use [background mode](https://developers.openai.com/api/docs/guides/background) with an API project. The server continues working when your terminal closes. Keep the returned ID and use the same endpoint and project to retrieve it. No local worker runs.
+
+```sh
+id=$(openai responses submit 'Review this schedule for conflicts')
+openai responses get "$id" -o json
+# If you want to stop a pending request
+openai responses cancel "$id"
+```
+
+Submission returns the ID on acceptance. Use `-o json` for the full response. Check `.status` while polling, with a delay between requests. `queued` and `in_progress` are pending. Cancellation can race completion and charges may still apply. Background mode temporarily retains request and response data even with the CLI's `store: false`. Retrieve the result promptly.
+
+For [persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) in beta, add `--persistent --model gpt-6.3-astra` to `responses submit`. This explicitly requests the hosted clock tool and a 24-hour deadline with no reasoning effort override. Check access and costs first. The deadline is not a spending cap. Neither command uses ChatGPT plan credentials.
 
 **Migration:** `responses get` now retrieves a response by ID. To generate a response from a prompt, replace the old `responses get 'prompt'` form with `responses create 'prompt'`. The removed Assistants commands have been deprecated in favor of Responses.
 
