@@ -111,6 +111,7 @@ func (app *application) profileClient(opts ...option.RequestOption) openai.Clien
 		Responses: responses.NewResponseService(opts...),
 		Chat:      openai.NewChatService(opts...),
 		Models:    openai.NewModelService(opts...),
+		Files:     openai.NewFileService(opts...),
 		Audio:     openai.NewAudioService(opts...),
 		Images:    openai.NewImageService(opts...),
 		Decisions: openai.NewDecisionService(opts...),
