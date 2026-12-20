@@ -173,3 +173,53 @@ func (q *Queue) Reply(r Run, step int) (string, error) {
 	err := read(q.replyPath(r.ID, step), &text, 64<<20)
 	return text, err
 }
+
+// Snapshot counts pending records under the same lock used to claim jobs.
+// An unfinished claim can outlive a worker until the next recovery pass.
+type Snapshot struct {
+	Running bool `json:"running"`
+	Queued  int  `json:"queued"`
+	Claimed int  `json:"claimed"`
+}
+
+func (q *Queue) Snapshot(ctx context.Context) (Snapshot, error) {
+	var s Snapshot
+	err := q.locked(ctx, func() error {
+		active, err := q.alive()
+		if err != nil {
+			return err
+		}
+		s.Running = active
+		entries, err := os.ReadDir(filepath.Join(q.dir, "pending"))
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			id, ok := strings.CutSuffix(entry.Name(), ".json")
+			if !ok || !validID.MatchString(id) {
+				continue
+			}
+			// load also recovers stale claims. Inspection must be read-only.
+			var r Run
+			if err := read(q.path("pending", id), &r, 64<<10); err != nil {
+				return err
+			}
+			if r.ID != id {
+				return errors.New("run ID mismatch")
+			}
+			if r.Finished != nil {
+				continue
+			}
+			if r.Status == Queued {
+				s.Queued++
+			} else {
+				s.Claimed++
+			}
+		}
+		return nil
+	})
+	return s, err
+}

@@ -136,3 +136,30 @@ func TestAbort(t *testing.T) {
 		})
 	}
 }
+
+func TestSnapshot(t *testing.T) {
+	q := queue(t)
+	check := func(want Snapshot) {
+		t.Helper()
+		got, err := q.Snapshot(t.Context())
+		if err != nil || got != want {
+			t.Fatalf("snapshot=%+v want=%+v err=%v", got, want, err)
+		}
+	}
+	submit(t, q, job, "one")
+	submit(t, q, job, "two")
+	check(Snapshot{Queued: 2})
+	w := start(t, q)
+	if _, _, err := w.Next(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	check(Snapshot{Running: true, Queued: 1, Claimed: 1})
+	w.Close()
+	check(Snapshot{Queued: 1, Claimed: 1})
+	if err := start(t, q).Serve(t.Context(), true, func(context.Context, Job, string) Outcome {
+		return Outcome{Reply: "ok", Commit: func() error { return nil }}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check(Snapshot{})
+}
