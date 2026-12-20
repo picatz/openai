@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -196,6 +195,7 @@ func newSessionListCommand(app *application, search bool) *cobra.Command {
 
 func (app *application) forkSession() *cobra.Command {
 	var files bool
+	var last int
 	cmd := &cobra.Command{Use: "fork <id>", Short: "Start a fresh session with the same visible messages", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		if app.historyDir == "" || app.sessionID != "" || app.temporary || app.stream || app.webSearch || cmd.Flags().Changed("model") {
 			return errors.New("fork requires a history directory and no inference flags")
@@ -208,10 +208,12 @@ func (app *application) forkSession() *cobra.Command {
 		if source.Endpoint != app.endpoint() {
 			return errors.New("select the original endpoint before forking")
 		}
-		fork := conversation.New(source.API, source.Endpoint, source.Model)
-		fork.Messages = slices.Clone(source.Messages)
-		if files {
-			fork.Files = maps.Clone(source.Files)
+		if cmd.Flags().Changed("last-turns") && last <= 0 {
+			return errors.New("--last-turns must be positive")
+		}
+		fork, err := source.Fork(last, files)
+		if err != nil {
+			return err
 		}
 		if err := store.Save(&fork); err != nil {
 			return err
@@ -222,6 +224,7 @@ func (app *application) forkSession() *cobra.Command {
 		_, err = fmt.Fprintln(cmd.OutOrStdout(), fork.ID)
 		return err
 	}}
+	cmd.Flags().IntVar(&last, "last-turns", 0, "Keep instructions and the latest N complete exchanges (default all)")
 	cmd.Flags().BoolVar(&files, "include-files", false, "Also copy local snapshots")
 	return cmd
 }

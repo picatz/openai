@@ -545,11 +545,12 @@ openai chat 'Start a local-model discussion' --session new --model your-model
 openai sessions list
 openai sessions list --ids-only --limit 5
 openai sessions search "release notes" --ids-only
-copy=$(openai sessions fork "$session_id")
+copy=$(openai sessions fork "$session_id" --last-turns 3)
+openai responses create --session "$copy" "Continue from here"
 openai sessions show SESSION_ID --output json
 ```
 
-Search matches literal text in visible messages and instructions, ignoring case. It excludes file snapshots. Fork creates a new ID with the original model, endpoint and messages. It leaves provider replay state and usage behind. Add `--include-files` to copy snapshots, too.
+Search matches literal text in visible messages and instructions, ignoring case. It excludes file snapshots. Fork creates a new ID with the original model, endpoint and messages. Use `--last-turns N` to retain only the initial instructions and the latest N complete user and assistant exchanges. The original stays intact. Text already quoted in a retained message remains visible. It leaves provider replay state and usage behind. Add `--include-files` to copy snapshots, too.
 
 Session titles include the beginning of the first prompt. Use `sessions list --ids-only` for scripts or shared terminals. It prints one ID per line or a JSON array with `-o json`. Add `--limit N` for the most recently updated sessions.
 
