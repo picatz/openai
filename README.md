@@ -394,10 +394,12 @@ Text mode prints the saved session ID on stderr. Session mode JSON emits `{sessi
 Exported JSON contains the model, endpoint, API, instructions and visible messages. It omits credentials, provider replay items, account state, usage counters and run history. Treat the contents as private. Review instructions before importing someone else's transcript.
 
 ```sh
-openai dots export editor > editor.json
+openai dots export editor --file editor.json
 openai dots import editor-copy < editor.json
 openai sessions export "$session_id" | openai sessions import
 ```
+
+Native `dots export` and `sessions export` accept `--file PATH`. The CLI creates a private temporary file, then links it into place without replacing existing data. Use a trusted directory on a filesystem with hard link support. Omit `--file` for JSON on stdout.
 
 Import creates a fresh ID for a session or requires an unused name for a Dot. Select the original endpoint. The file cannot change the destination. The same Dot format works with IndexedDB in browser hosts that supply stdin. Transcripts are limited to 8 MiB.
 

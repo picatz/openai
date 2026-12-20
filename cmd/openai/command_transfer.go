@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
 
 	"github.com/picatz/openai/internal/conversation"
 	"github.com/spf13/cobra"
@@ -19,6 +22,10 @@ func (app *application) addHistoryCommands(parent *cobra.Command, named bool, op
 		count = 1
 	}
 	export := &cobra.Command{Use: "export " + target, Short: "Write instructions and transcript as portable JSON", Args: cobra.ExactArgs(1)}
+	var file string
+	if runtime.GOARCH != "wasm" {
+		export.Flags().StringVar(&file, "file", "-", "New transcript file, or - for stdout")
+	}
 	restore := &cobra.Command{Use: usage, Short: "Create a fresh conversation from trusted transcript JSON on stdin", Args: cobra.ExactArgs(count)}
 	run := func(cmd *cobra.Command, args []string) error {
 		for _, f := range []string{"session", "temporary", "legacy", "stream", "web-search", "model"} {
@@ -34,6 +41,12 @@ func (app *application) addHistoryCommands(parent *cobra.Command, named bool, op
 			s, err := store.Load(args[0])
 			if err != nil {
 				return err
+			}
+			if runtime.GOARCH != "wasm" && file != "-" {
+				if file == "" {
+					return errors.New("--file requires a new file path or -")
+				}
+				return saveTranscript(file, s.Transcript())
 			}
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(s.Transcript())
 		}
@@ -59,4 +72,25 @@ func (app *application) addHistoryCommands(parent *cobra.Command, named bool, op
 	export.RunE = run
 	restore.RunE = run
 	parent.AddCommand(export, restore, app.deleteHistory(named, open))
+}
+
+// Publish only a complete transcript. A hard link fails if another process
+// creates the destination while the temporary file is being written.
+func saveTranscript(path string, transcript conversation.Transcript) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".openai-transcript-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	err = json.NewEncoder(f).Encode(transcript)
+	if err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	if err := os.Link(f.Name(), path); err != nil {
+		return fmt.Errorf("save transcript without replacing existing data: %w", err)
+	}
+	return nil
 }
