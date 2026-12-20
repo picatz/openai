@@ -25,6 +25,8 @@ import (
 )
 
 type workflowReview struct {
+	capture  func() (image.Image, error)
+	Function string          `json:"function,omitempty"`
 	Steps    []workflow.Step `json:"steps"`
 	Input    workflow.Kind   `json:"input"`
 	Output   workflow.Kind   `json:"output"`
@@ -38,7 +40,8 @@ func newWorkflowCommand(app *application) *cobra.Command {
 	root := &cobra.Command{Use: "workflow", Short: "Check and run bounded pipelines with explicit tool access"}
 	check := &cobra.Command{Use: "check <plan.json>", Short: "Validate offline and show the configuration for review", Args: cobra.ExactArgs(1)}
 	run := &cobra.Command{Use: "run <plan.json>", Short: "Process stdin and write the final result", Args: cobra.ExactArgs(1)}
-	var approval, frame string
+	var approval, frame, function string
+	root.PersistentFlags().StringVar(&function, "function", "", "Bind one Responses function name and process a function_call item")
 	root.PersistentFlags().StringVar(&frame, "frame", "", "Operator-selected, redacted PNG for computer.observe")
 	var trace bool
 	run.Flags().StringVar(&approval, "approve", "", "Reviewed configuration fingerprint from workflow check")
@@ -58,35 +61,24 @@ func newWorkflowCommand(app *application) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		var capture func() (image.Image, error)
+		var review workflowReview
 		var authorized bool
-		observation := computer.NewObservation(func(context.Context, string) bool { return authorized && capture != nil }, func(context.Context) (image.Image, error) { return capture() })
+		observation := computer.NewObservation(func(context.Context, string) bool { return authorized && review.capture != nil }, func(context.Context) (image.Image, error) { return review.capture() })
 		tools := map[string]workflow.Tool{"computer.observe": observation.Tool(), "json.get": workflow.Field(), "json.string": workflow.Unquote(), "respond": app.responseTool()}
 		prog, err := workflow.Compile(plan, tools)
 		if err != nil {
 			return err
 		}
-		review := workflowReview{Steps: plan.Steps, Input: tools[plan.Steps[0].Tool].Input, Output: tools[plan.Steps[len(plan.Steps)-1].Tool].Output}
-		for _, s := range plan.Steps {
-			if s.Tool == "respond" {
-				review.Endpoint = app.endpoint()
-				review.Model = app.model
-			}
-		}
-		if review.Output == computer.Screenshot {
-			review.Frame, capture, err = readFrame(frame)
+		handle := workflow.Handler(prog.Run)
+		if cmd.Flags().Changed("function") {
+			handle, err = prog.Function(function)
 			if err != nil {
 				return err
 			}
-		} else if frame != "" {
-			return errors.New("--frame requires computer.observe")
 		}
-		if review.Endpoint != "" || review.Frame != "" {
-			b, err := json.Marshal(review)
-			if err != nil {
-				return err
-			}
-			review.Approval = fmt.Sprintf("%x", sha256.Sum256(b))
+		review, err = app.reviewWorkflow(plan, tools, function, frame)
+		if err != nil {
+			return err
 		}
 		out := cmd.OutOrStdout()
 		if cmd == check {
@@ -116,7 +108,7 @@ func newWorkflowCommand(app *application) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		result, err := prog.Run(ctx, input, func(_ context.Context, c workflow.Call) bool {
+		result, err := handle(ctx, input, func(_ context.Context, c workflow.Call) bool {
 			if trace {
 				if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "%s\t%s\n", c.ID, c.Tool); err != nil {
 					return false
@@ -133,6 +125,9 @@ func newWorkflowCommand(app *application) *cobra.Command {
 		})
 		if err != nil {
 			return err
+		}
+		if function != "" {
+			return json.NewEncoder(out).Encode(json.RawMessage(result))
 		}
 		if app.output == "json" {
 			if review.Output == workflow.JSON || review.Output == computer.Screenshot {
@@ -178,4 +173,32 @@ func (app *application) responseTool() workflow.Tool {
 		}
 		return resp.OutputText(), nil
 	}}
+}
+
+func (app *application) reviewWorkflow(plan workflow.Plan, tools map[string]workflow.Tool, function, frame string) (workflowReview, error) {
+	review := workflowReview{Function: function, Steps: plan.Steps, Input: tools[plan.Steps[0].Tool].Input, Output: tools[plan.Steps[len(plan.Steps)-1].Tool].Output}
+	for _, s := range plan.Steps {
+		if s.Tool == "respond" {
+			review.Endpoint = app.endpoint()
+			review.Model = app.model
+		}
+	}
+	if review.Output == computer.Screenshot {
+		var err error
+		review.Frame, review.capture, err = readFrame(frame)
+		if err != nil {
+			return workflowReview{}, err
+		}
+	} else if frame != "" {
+		return workflowReview{}, errors.New("--frame requires computer.observe")
+	}
+	if review.Endpoint != "" || review.Frame != "" {
+		b, err := json.Marshal(review)
+		if err != nil {
+			return workflowReview{}, err
+		}
+		review.Approval = fmt.Sprintf("%x", sha256.Sum256(b))
+	}
+
+	return review, nil
 }
