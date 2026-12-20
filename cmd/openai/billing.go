@@ -14,6 +14,7 @@ import (
 
 func addBillingCommands(org *cobra.Command, app *application, service *openai.AdminOrganizationService) {
 	var from, until, page, project, group string
+	usage := &cobra.Command{Use: "usage", Short: "Daily completion usage grouped by project and model", Args: cobra.NoArgs}
 	costs := &cobra.Command{Use: "costs", Short: "Inspect daily API organization costs in UTC", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		start, err := time.Parse(time.DateOnly, from)
 		if err != nil || start.Unix() < 0 {
@@ -35,6 +36,36 @@ func addBillingCommands(org *cobra.Command, app *application, service *openai.Ad
 				return errors.New("missing project ID")
 			}
 			params.ProjectIDs = []string{project}
+		}
+		if cmd == usage {
+			report, err := service.Usage.Completions(cmd.Context(), openai.AdminOrganizationUsageCompletionsParams{StartTime: params.StartTime, EndTime: params.EndTime, ProjectIDs: params.ProjectIDs, Page: params.Page, Limit: params.Limit, BucketWidth: "1d", GroupBy: []string{"project_id", "model"}})
+			if err != nil {
+				return orgError(err)
+			}
+			if report == nil || !report.JSON.Data.Valid() || !report.JSON.HasMore.Valid() || report.HasMore && (report.NextPage == "" || report.NextPage == page) {
+				return errors.New("invalid usage page")
+			}
+			out := cmd.OutOrStdout()
+			if app.output == "json" {
+				return json.NewEncoder(out).Encode(json.RawMessage(report.RawJSON()))
+			}
+			for _, b := range report.Data {
+				if !b.JSON.StartTime.Valid() || !b.JSON.Results.Valid() {
+					return errors.New("invalid usage bucket")
+				}
+				for _, r := range b.Results {
+					if !r.JSON.InputTokens.Valid() || !r.JSON.OutputTokens.Valid() || !r.JSON.NumModelRequests.Valid() {
+						return errors.New("missing usage metrics")
+					}
+					if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%d\t%d\t%d\n", time.Unix(b.StartTime, 0).UTC().Format(time.DateOnly), tableCell(r.ProjectID), tableCell(r.Model), r.NumModelRequests, r.InputTokens, r.OutputTokens); err != nil {
+						return err
+					}
+				}
+			}
+			if report.HasMore {
+				_, err = fmt.Fprintf(cmd.ErrOrStderr(), "More usage available. Repeat with --page %q\n", report.NextPage)
+			}
+			return err
 		}
 		switch group {
 		case "":
@@ -77,11 +108,15 @@ func addBillingCommands(org *cobra.Command, app *application, service *openai.Ad
 		}
 		return err
 	}}
-	costs.Flags().StringVar(&from, "from", "", "First UTC day, YYYY-MM-DD (required)")
-	costs.Flags().StringVar(&until, "until", "", "Exclusive end date, YYYY-MM-DD")
+	usage.RunE = costs.RunE
+	for _, c := range []*cobra.Command{usage, costs} {
+		c.Flags().StringVar(&from, "from", "", "First UTC day, YYYY-MM-DD (required)")
+		c.Flags().StringVar(&until, "until", "", "Exclusive end date, YYYY-MM-DD")
+		c.Flags().StringVar(&project, "project", "", "Filter by project ID")
+		c.Flags().StringVar(&page, "page", "", "Continuation from next_page")
+
+	}
 	costs.Flags().StringVar(&group, "group-by", "", "Group by project_id or line_item")
-	costs.Flags().StringVar(&project, "project", "", "Filter by project ID")
-	costs.Flags().StringVar(&page, "page", "", "Continuation from next_page")
 	limit := &cobra.Command{Use: "spend-limit", Short: "Inspect the organization hard spend limit", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		l, err := service.SpendLimit.Get(cmd.Context())
 		if err != nil {
@@ -96,5 +131,5 @@ func addBillingCommands(org *cobra.Command, app *application, service *openai.Ad
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "USD %d.%02d/month\t%s\n", l.ThresholdAmount/100, l.ThresholdAmount%100, tableCell(l.Enforcement.Status))
 		return err
 	}}
-	org.AddCommand(costs, limit)
+	org.AddCommand(costs, limit, usage)
 }

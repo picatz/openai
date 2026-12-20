@@ -55,7 +55,7 @@ func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command
 			service = openai.NewAdminOrganizationService(option.WithBaseURL("https://api.openai.com/v1/"), option.WithHTTPClient(client), option.WithAdminAPIKey(key), option.WithMaxRetries(0), httpguard.LimitJSONResponse(8<<20, 64<<10))
 			return nil
 		}}
-	for _, kind := range []string{"projects", "users", "invites", "identity-providers"} {
+	for _, kind := range []string{"projects", "users", "invites", "spend-alerts", "identity-providers"} {
 		group := &cobra.Command{Use: kind, Short: "Inspect organization " + kind}
 		list := &cobra.Command{Use: "list", Short: "List one page of " + kind, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 			if kind == "projects" {
@@ -68,6 +68,48 @@ func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command
 					return orgError(err)
 				}
 				return printOrgPage(cmd, app.output, page, [3]string{"ID", "STATUS", "NAME"}, func(p openai.Project) [3]string { return [3]string{p.ID, p.Status, p.Name} })
+			}
+			if kind == "spend-alerts" {
+				q := openai.AdminOrganizationSpendAlertListParams{Limit: openai.Int(limit)}
+				if after != "" {
+					q.After = openai.String(after)
+				}
+				headers := [3]string{"ID", "CURRENCY", "THRESHOLD (CENTS)"}
+				if cmd.Flags().Changed("project") {
+					if !regexp.MustCompile(`^[a-zA-Z0-9_-]+$`).MatchString(project) {
+						return errors.New("invalid project ID")
+					}
+					p, err := service.Projects.SpendAlerts.List(cmd.Context(), project, openai.AdminOrganizationProjectSpendAlertListParams{Limit: q.Limit, After: q.After})
+					if err != nil {
+						return orgError(err)
+					}
+					if p == nil {
+						return errors.New("missing spend alerts")
+					}
+					for _, a := range p.Data {
+						if !a.JSON.ThresholdAmount.Valid() {
+							return errors.New("missing threshold")
+						}
+					}
+					return printOrgPage(cmd, app.output, p, headers, func(a openai.ProjectSpendAlert) [3]string {
+						return [3]string{a.ID, string(a.Currency), strconv.FormatInt(a.ThresholdAmount, 10)}
+					})
+				}
+				p, err := service.SpendAlerts.List(cmd.Context(), q)
+				if err != nil {
+					return orgError(err)
+				}
+				if p == nil {
+					return errors.New("missing spend alerts")
+				}
+				for _, a := range p.Data {
+					if !a.JSON.ThresholdAmount.Valid() {
+						return errors.New("missing threshold")
+					}
+				}
+				return printOrgPage(cmd, app.output, p, headers, func(a openai.OrganizationSpendAlert) [3]string {
+					return [3]string{a.ID, string(a.Currency), strconv.FormatInt(a.ThresholdAmount, 10)}
+				})
 			}
 			if kind == "invites" {
 				params := openai.AdminOrganizationInviteListParams{Limit: openai.Int(limit)}
@@ -134,6 +176,9 @@ func newOrgCommand(app *application, transport http.RoundTripper) *cobra.Command
 		list.Flags().StringVar(&after, "after", "", "Resume after this object ID")
 		if kind == "projects" {
 			list.Flags().BoolVar(&archived, "include-archived", false, "Include archived projects")
+		}
+		if kind == "spend-alerts" {
+			list.Flags().StringVar(&project, "project", "", "List spend alerts for a project")
 		}
 		if kind == "users" {
 			list.Flags().StringVar(&project, "project", "", "List users and roles within this project")

@@ -162,7 +162,11 @@ Use the same API organization admin credential. These read-only commands show AP
 openai org costs --from 2026-01-01 --until 2026-02-01 --group-by project_id
 openai org costs --from 2026-01-01 --project "$project_id" --group-by line_item -o json
 openai org spend-limit
+openai org spend-alerts list --project "$project_id"
+openai org usage --from 2026-01-01 --project "$project_id"
 ```
+
+Usage shows daily completion metrics by project and model. The last three columns are request count, input tokens and output tokens. Spend alerts are notifications and their thresholds are in cents. Omit `--project` for organization alerts. JSON may include private notification addresses.
 
 Dates are UTC with an inclusive start and exclusive end. Each page covers up to 31 daily buckets. Text rows contain day, amount, currency, project and line item, separated by tabs. Ungrouped fields can be empty. JSON preserves the API response. When `has_more` is true, repeat the query with `--page "$next_page"`. The spend limit is a monthly threshold, separate from accrued cost. JSON keeps the threshold in cents and text displays dollars.
 
