@@ -1,0 +1,5 @@
+{
+  "steps": [
+    {"id": "observe", "tool": "computer.observe"}
+  ]
+}
