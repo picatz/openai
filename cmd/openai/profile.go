@@ -37,7 +37,7 @@ func (app *application) addProfiles(root *cobra.Command) {
 	root.Flags().String("profile", "", help)
 	for _, c := range root.Commands() {
 		switch c.Name() {
-		case "responses", "chat", "models", "files", "decisions", "image", "audio", "live", "sessions", "dots", "daemon", "doctor", "storage":
+		case "responses", "chat", "models", "files", "batches", "decisions", "image", "audio", "live", "sessions", "dots", "daemon", "doctor", "storage":
 			c.PersistentFlags().String("profile", "", help)
 		}
 	}
@@ -112,6 +112,7 @@ func (app *application) profileClient(opts ...option.RequestOption) openai.Clien
 		Chat:      openai.NewChatService(opts...),
 		Models:    openai.NewModelService(opts...),
 		Files:     openai.NewFileService(opts...),
+		Batches:   openai.NewBatchService(opts...),
 		Audio:     openai.NewAudioService(opts...),
 		Images:    openai.NewImageService(opts...),
 		Decisions: openai.NewDecisionService(opts...),

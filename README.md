@@ -187,6 +187,21 @@ openai files delete "$id"           # preview only
 openai files delete "$id" --apply   # permanent
 ```
 
+### Batch processing
+
+Supply JSONL with a unique `custom_id` and the same request URL on every line. Submission uses a 24-hour window and defaults to `/v1/responses`. Set `--endpoint` for other supported request paths. Use the same profile throughout.
+
+```sh
+file=$(openai files upload --purpose batch --file requests.jsonl) || exit 1
+batch=$(openai batches submit "$file") || exit 1
+openai batches list
+openai batches get "$batch" -o json
+# Once available, download each output_file_id or error_file_id
+openai files download "$output_file_id" --file results.jsonl
+```
+
+Join results by `custom_id` because output order can differ. Text columns are batch ID, status, output file ID and error file ID. Use `batches cancel ID` to request cancellation. Completed requests can still incur charges.
+
 ## Discover API models
 
 ```sh
