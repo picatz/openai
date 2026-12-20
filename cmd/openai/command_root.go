@@ -76,7 +76,7 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	root.PersistentFlags().BoolVar(&app.stream, "stream", false, "Stream response text; JSON emits one completed response")
 	root.PersistentFlags().BoolVar(&app.webSearch, "web-search", false, "Enable the Responses web search tool")
 	app.addCommands(root)
-	root.AddCommand(newModelsCommand(app))
+	root.AddCommand(newModelsCommand(app), newToolsCommand())
 	return root
 }
 
