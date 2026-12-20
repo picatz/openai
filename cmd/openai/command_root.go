@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"time"
@@ -60,6 +61,9 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 				return fmt.Errorf("output must be text or json")
 			}
 			opts := app.platformOptions(cmd)
+			if cmd.Parent() != nil && cmd.Parent().Name() == "files" && cmd.Parent().Parent() == cmd.Root() {
+				opts = append(opts, option.WithHTTPClient(&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}))
+			}
 			if app.baseURL != "" {
 				if !validBaseURL(app.baseURL) {
 					return fmt.Errorf("base URL must be an HTTP(S) URL without credentials, query, or fragment")

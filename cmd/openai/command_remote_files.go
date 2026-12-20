@@ -106,7 +106,7 @@ func newRemoteFilesCommand(app *application) *cobra.Command {
 	if runtime.GOARCH != "wasm" {
 		read.Flags().StringVar(&path, "file", "-", "New destination path, or - for stdout")
 	}
-	group.AddCommand(list, get, read)
+	group.AddCommand(list, get, read, app.uploadCommand(), app.deleteRemoteFileCommand())
 	return group
 }
 
