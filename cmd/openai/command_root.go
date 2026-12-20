@@ -87,7 +87,7 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	root.Version = build.String()
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.AddCommand(newVersionCommand(build))
-	root.AddCommand(newModelsCommand(app), newToolsCommand())
+	root.AddCommand(newModelsCommand(app), newRemoteFilesCommand(app), newToolsCommand())
 	app.addCommands(root)
 	return root
 }

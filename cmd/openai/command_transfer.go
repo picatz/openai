@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -46,7 +47,7 @@ func (app *application) addHistoryCommands(parent *cobra.Command, named bool, op
 				if file == "" {
 					return errors.New("--file requires a new file path or -")
 				}
-				return saveTranscript(file, s.Transcript())
+				return writeNewFile(file, func(w io.Writer) error { return json.NewEncoder(w).Encode(s.Transcript()) })
 			}
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(s.Transcript())
 		}
@@ -74,15 +75,15 @@ func (app *application) addHistoryCommands(parent *cobra.Command, named bool, op
 	parent.AddCommand(export, restore, app.deleteHistory(named, false, open), app.historyFiles(named, open))
 }
 
-// Publish only a complete transcript. A hard link fails if another process
+// Publish only a complete file. A hard link fails if another process
 // creates the destination while the temporary file is being written.
-func saveTranscript(path string, transcript conversation.Transcript) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".openai-transcript-*")
+func writeNewFile(path string, write func(io.Writer) error) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".openai-transfer-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(transcript)
+	err = write(f)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -90,7 +91,7 @@ func saveTranscript(path string, transcript conversation.Transcript) error {
 		return err
 	}
 	if err := os.Link(f.Name(), path); err != nil {
-		return fmt.Errorf("save transcript without replacing existing data: %w", err)
+		return fmt.Errorf("save file without replacing existing data: %w", err)
 	}
 	return nil
 }
