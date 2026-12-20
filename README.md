@@ -384,8 +384,11 @@ openai responses create 'Start a discussion' --session new
 openai responses create 'Continue it' --session SESSION_ID
 openai chat 'Start a local-model discussion' --session new --model your-model
 openai sessions list
+openai sessions list --ids-only --limit 5
 openai sessions show SESSION_ID --output json
 ```
+
+Session titles include the beginning of the first prompt. Use `sessions list --ids-only` for scripts or shared terminals. It prints one ID per line or a JSON array with `-o json`. Add `--limit N` for the most recently updated sessions.
 
 Text mode prints the saved session ID on stderr. Session mode JSON emits `{session_id,response_id,text,usage,saved}`. Resume with the original model, API command, and base URL. Only successful responses are committed; save failures report an error and leave the reply available in output/the UI. Provider support for native item replay varies; unsupported features surface as API errors, without silently stripping state or switching providers.
 
