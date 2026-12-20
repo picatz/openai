@@ -65,6 +65,10 @@ func TestCancellationReleasesBackpressuredStream(t *testing.T) {
 			m.input.SetValue("next draft")
 			m, cmd := update(m, ctrl(key))
 			if key == 'q' {
+				if cmd != nil || !m.confirmQuit {
+					t.Fatal("did not guard draft")
+				}
+				m, cmd = update(m, ctrl('q'))
 				if cmd == nil {
 					t.Fatal("quit not scheduled")
 				}
@@ -134,6 +138,7 @@ func TestStreamFailureCanStartFreshSession(t *testing.T) {
 	if m.busy || m.cancel != nil || len(m.session.Messages) != 0 || m.input.Value() != "original prompt" || !strings.Contains(m.status, "synthetic stream failure") {
 		t.Fatal("stream failure did not restore the draft")
 	}
+	m, _ = update(m, ctrl('c'))
 	m, _ = update(m, ctrl('n'))
 	if m.session.ID == oldID || m.partial != "" || m.pending != "" || m.input.Value() != "" {
 		t.Fatal("new session retained failed request state")

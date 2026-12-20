@@ -55,9 +55,12 @@ func (s Session) Clone() Session {
 func (s Session) Title() string {
 	for _, m := range s.Messages {
 		if m.Role == "user" {
-			r := []rune(m.Content)
-			if len(r) > 48 {
-				return string(r[:48]) + "…"
+			count := 0
+			for i := range m.Content {
+				if count == 48 {
+					return m.Content[:i] + "…"
+				}
+				count++
 			}
 			return m.Content
 		}
