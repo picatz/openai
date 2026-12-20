@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/picatz/openai/workspace"
 	"github.com/spf13/cobra"
@@ -147,7 +148,8 @@ func newWorkspaceCommand(app *application, transport http.RoundTripper) *cobra.C
 }
 
 func newUsageLimitsCommand(app *application, transport http.RoundTripper, id *string) *cobra.Command {
-	return &cobra.Command{Use: "limits", Short: "Show default monthly usage caps for workspace users", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	var user string
+	command := &cobra.Command{Use: "limits", Short: "Show default caps or one user’s monthly usage and effective limit", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		admin, err := workspace.NewAdmin(*id, os.Getenv("CHATGPT_ADMIN_KEY"), transport)
 		if err != nil {
 			return err
@@ -157,6 +159,27 @@ func newUsageLimitsCommand(app *application, transport http.RoundTripper, id *st
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, app.timeout)
 			defer cancel()
+		}
+		if cmd.Flags().Changed("user") {
+			u, err := admin.MonthlyUsage(ctx, user)
+			if err != nil {
+				return err
+			}
+			if app.output == "json" {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(u)
+			}
+			usage := "unavailable"
+			if u.Amount != nil {
+				usage = u.Amount.Amount.String() + " " + u.Amount.Unit
+			} else if u.Usage != nil {
+				usage = u.Usage.String() + " " + u.Unit
+			}
+			limit := "unavailable"
+			if u.Effective != nil {
+				limit = formatUsageLimit(*u.Effective)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Month to date\t%s\nEffective cap\t%s\n", usage, limit)
+			return err
 		}
 		limits, err := admin.UsageLimits(ctx)
 		if err != nil {
@@ -171,18 +194,26 @@ func newUsageLimitsCommand(app *application, transport http.RoundTripper, id *st
 			return err
 		}
 		for _, l := range limits.Default {
-			switch {
-			case l.Amount != nil:
-				_, err = fmt.Fprintln(out, l.Amount.Amount, l.Amount.Unit)
-			case l.Credits != nil:
-				_, err = fmt.Fprintln(out, *l.Credits, "credit")
-			default:
-				_, err = fmt.Fprintln(out, "unlimited")
-			}
+			_, err = fmt.Fprintln(out, formatUsageLimit(l))
 			if err != nil {
 				return err
 			}
 		}
 		return nil
 	}}
+	command.Flags().StringVar(&user, "user", "", "Show this ChatGPT user ID's current usage and cap")
+	return command
+}
+
+func formatUsageLimit(l workspace.UsageLimit) string {
+	value := "unlimited"
+	if l.Amount != nil {
+		value = l.Amount.Amount + " " + l.Amount.Unit
+	} else if l.Credits != nil {
+		value = fmt.Sprintf("%d credit", *l.Credits)
+	}
+	if l.ExpiresAt != nil {
+		value += " (expires " + l.ExpiresAt.UTC().Format(time.RFC3339) + ")"
+	}
+	return value
 }

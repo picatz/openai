@@ -108,3 +108,37 @@ func TestUsageLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestMonthlyUsage(t *testing.T) {
+	t.Setenv("CHATGPT_ADMIN_KEY", "scoped")
+	t.Setenv("OPENAI_ADMIN_KEY", "unrelated")
+	t.Setenv("CHATGPT_WORKSPACE_ID", testWorkspace)
+	const body = `{"object":"workspace.user.usage_limit.monthly_usage","id":"user-demo","account_user_id":"user-demo__workspace","effective_monthly_usage_limit":{"limit_amount":{"amount":"125.50","unit":"usd"},"limit":3137,"type":"limited","limit_expires_at":"2099-01-01T00:00:00Z"},"current_month_usage":125,"current_month_usage_unit":"credit","current_month_usage_amount":{"amount":5.001,"unit":"usd"}}`
+	response := body
+	transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != "GET" || r.URL.String() != "https://api.chatgpt.com/v1/manage/workspaces/"+testWorkspace+"/usage_limits/users/user-demo/monthly-usage" || r.Header.Get("Authorization") != "Bearer scoped" {
+			t.Fatal(r.Method, r.URL)
+		}
+		return fakeResponse(r, 200, "application/json", response), nil
+	})
+	out, err := workspaceCall(t, transport, "limits", "--user", "user-demo")
+	if err != nil || !strings.Contains(out, `"current_month_usage":125`) || !strings.Contains(out, `"amount":5.001`) {
+		t.Fatal(out, err)
+	}
+	cmd := newWorkspaceCommand(&application{output: "text"}, transport)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"limits", "--user", "user-demo"})
+	if err := cmd.ExecuteContext(t.Context()); err != nil || buf.String() != "Month to date\t5.001 usd\nEffective cap\t125.50 usd (expires 2099-01-01T00:00:00Z)\n" {
+		t.Fatal(buf.String(), err)
+	}
+	for _, bad := range []string{strings.Replace(body, "user-demo", "user-other", 1), strings.Replace(body, "usd", "bad", 1)} {
+		response = bad
+		if out, err := workspaceCall(t, transport, "limits", "--user", "user-demo"); err == nil || out != "" {
+			t.Fatal(out, err)
+		}
+	}
+	if _, err := workspaceCall(t, func(*http.Request) (*http.Response, error) { t.Fatal("sent invalid ID"); return nil, nil }, "limits", "--user", "user-../x"); err == nil {
+		t.Fatal("accepted path")
+	}
+}
