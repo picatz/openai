@@ -2,6 +2,7 @@ package toolcall_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -26,5 +27,47 @@ func TestDirect(t *testing.T) {
 	}
 	if _, err := toolcall.Output("bad\nid", ""); err == nil {
 		t.Fatal("invalid call ID")
+	}
+}
+
+func ExampleDecode() {
+	type args struct {
+		City string `json:"city"`
+	}
+	raw := []byte(`{"type":"function_call","name":"time_zone","arguments":"{\"city\":\"Tokyo\"}","status":"completed","call_id":"call_1"}`)
+	id, a, err := toolcall.Decode[args](raw, "time_zone")
+	if err != nil {
+		return
+	}
+	// The host chooses the permitted cities and controls the result.
+	zones := map[string]string{"Tokyo": "Asia/Tokyo"}
+	zone, ok := zones[a.City]
+	if !ok {
+		return
+	}
+	item, err := toolcall.Output(id, zone)
+	if err != nil {
+		return
+	}
+	var result map[string]string
+	if err := json.Unmarshal(item, &result); err != nil {
+		return
+	}
+	fmt.Println(result["call_id"], result["output"])
+	// Output: call_1 Asia/Tokyo
+}
+
+func TestDecode(t *testing.T) {
+	type args struct {
+		ID int `json:"id"`
+	}
+	for _, arg := range []string{`{"id":1,"extra":true}`, `{"ID":1}`, `{"id":"1"}`, `{"id":1,"id":2}`} {
+		raw, err := json.Marshal(map[string]string{"status": "completed", "type": "function_call", "name": "lookup", "arguments": arg, "call_id": "call_1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id, a, err := toolcall.Decode[args](raw, "lookup"); err == nil || id != "" || a.ID != 0 {
+			t.Fatal(id, a, err)
+		}
 	}
 }
