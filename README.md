@@ -231,6 +231,12 @@ printf '%s' 'Release Friday' | openai tools output call_example
 
 Choose the expected name and optional `--call-id` in trusted code. In Go, `toolcall.Decode[T]` decodes directly into a struct and rejects unknown fields. Validate required values and handle duplicate calls in your application. Check the arguments and permissions before performing an action. The output command preserves stdin text, including trailing newlines. Use the original call ID when returning a result. Neither command executes tools or submits data.
 
+To answer one `read_file` call, choose the conversation, label and expected call ID in trusted code. The only accepted argument is `{"name":"notes.md"}`. The CLI prints a JSON `function_call_output` without sending it or modifying history. Review the result before forwarding it. This grants no worker access. The Go equivalent is `toolcall.ReadFile(call, expectedID, label, text)`.
+
+```sh
+openai dots files answer editor notes.md --call-id call_example < examples/tools/read-file.json
+```
+
 ## Responses
 
 With a terminal attached, `openai` or `openai responses chat` opens the Bubble Tea v2 Responses chat. `openai chat` opens the same interface using Chat Completions. One-shot commands and piped input use plain stdout without terminal control sequences:
