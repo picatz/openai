@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -133,5 +134,36 @@ func TestProfileDiagnostics(t *testing.T) {
 	run(true, "dots", "create", "test")
 	if out := run(true, "storage", "inspect"); !strings.Contains(out, `"dots":{"files":1`) {
 		t.Fatal(out)
+	}
+}
+
+func TestCloudResponseRoutes(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "ambient")
+	t.Setenv("OPENAI_PROJECT_ID", "ambient")
+	t.Setenv("OPENAI_ORG_ID", "ambient")
+	for _, tc := range []struct{ path, model string }{
+		{"/openai/v1", "openai.gpt-6-luna"},
+		{"/v1/projects/sample/locations/global/publishers/openai/v1", "gpt-6-luna"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var request struct{ Model string }
+				if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Model != tc.model || r.URL.Path != tc.path+"/responses" || r.Header.Get("Authorization") != "Bearer scoped" || r.Header.Get("OpenAI-Project") != "" || r.Header.Get("OpenAI-Organization") != "" {
+					t.Error("unexpected profile request")
+				}
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, responseFixture)
+			}))
+			defer server.Close()
+			t.Setenv("OPENAI_PROFILE_CLOUD_BASE_URL", server.URL+tc.path)
+			t.Setenv("OPENAI_PROFILE_CLOUD_MODEL", tc.model)
+			t.Setenv("OPENAI_PROFILE_CLOUD_API_KEY", "scoped")
+			cmd := newRootCommand()
+			cmd.SetOut(new(bytes.Buffer))
+			cmd.SetArgs([]string{"responses", "create", "--profile", "cloud", "hello"})
+			if err := cmd.ExecuteContext(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
