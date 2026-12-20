@@ -149,6 +149,18 @@ Use `--project` to check project roles separately from organization roles. Ident
 
 Each call fetches one page of 1–100 items. For users, invitations and projects, check `has_more` and pass `last_id` as the next `--after` value. Treat output as private, especially user email addresses. Avoid exporting admin credentials into a long-lived shell or worker.
 
+### API costs and hard spend limits
+
+Use the same API organization admin credential. These read-only commands show API costs and enforcement separately from ChatGPT seat billing and workspace usage allowances.
+
+```sh
+openai org costs --from 2026-01-01 --until 2026-02-01 --group-by project_id
+openai org costs --from 2026-01-01 --project "$project_id" --group-by line_item -o json
+openai org spend-limit
+```
+
+Dates are UTC with an inclusive start and exclusive end. Each page covers up to 31 daily buckets. Text rows contain day, amount, currency, project and line item, separated by tabs. Ungrouped fields can be empty. JSON preserves the API response. When `has_more` is true, repeat the query with `--page "$next_page"`. The spend limit is a monthly threshold, separate from accrued cost. JSON keeps the threshold in cents and text displays dollars.
+
 ## Remote API files
 
 Use the Files API on the selected endpoint. Local `sessions files` and `dots files` use separate storage. Native commands support `--profile`.
