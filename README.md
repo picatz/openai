@@ -294,6 +294,8 @@ openai responses cancel "$id"
 
 Submission returns the ID on acceptance. Use `-o json` for the full response. Check `.status` while polling, with a delay between requests. `queued` and `in_progress` are pending. Cancellation can race completion and charges may still apply. Background mode temporarily retains request and response data even with the CLI's `store: false`. Retrieve the result promptly.
 
+For resumable JSON Lines, start with `openai responses submit --events "prompt"`. Record the response ID and last processed event's `sequence_number`. After a disconnect, run `openai responses watch "$id" --after "$sequence"` against the same project. Omit `--after` to read from the beginning. Keepalive counters are not resume positions.
+
 For [persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning) in beta, add `--persistent --model gpt-6.3-astra` to `responses submit`. This explicitly requests the hosted clock tool and a 24-hour deadline with no reasoning effort override. Check access and costs first. The deadline is not a spending cap. Neither command uses ChatGPT plan credentials.
 
 **Migration:** `responses get` now retrieves a response by ID. To generate a response from a prompt, replace the old `responses get 'prompt'` form with `responses create 'prompt'`. The removed Assistants commands have been deprecated in favor of Responses.

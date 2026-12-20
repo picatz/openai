@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/packages/ssestream"
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/spf13/cobra"
 )
@@ -150,6 +151,9 @@ func writeResponse(out io.Writer, format string, resp *responses.Response) error
 
 func streamResponse(ctx context.Context, client *openai.Client, params responses.ResponseNewParams, format string, out io.Writer) error {
 	stream := client.Responses.NewStreaming(ctx, params)
+	return writeEvents(ctx, stream, format, out)
+}
+func writeEvents(ctx context.Context, stream *ssestream.Stream[responses.ResponseStreamEventUnion], format string, out io.Writer) error {
 	defer stream.Close()
 	for stream.Next() {
 		event := stream.Current()
@@ -177,7 +181,7 @@ func streamResponse(ctx context.Context, client *openai.Client, params responses
 			}
 			_, err := fmt.Fprintln(out)
 			return err
-		case "response.failed", "response.incomplete":
+		case "response.failed", "response.incomplete", "response.cancelled":
 			return responseError(&event.Response)
 		case "error":
 			return fmt.Errorf("response stream: %s", event.Message)
