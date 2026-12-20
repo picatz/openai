@@ -1,12 +1,15 @@
 # OpenAI [![Go Reference](https://pkg.go.dev/badge/github.com/picatz/openai.svg)](https://pkg.go.dev/github.com/picatz/openai) [![License: MPL 2.0](https://img.shields.io/badge/License-MPL_2.0-brightgreen.svg)](https://opensource.org/licenses/MPL-2.0)
 
-An unofficial community-maintained OpenAI CLI and Go wrapper for the Codex CLI.
+An unofficial CLI and collection of Go packages for working with OpenAI and compatible endpoints.
 
-For general API scripting, see the [official OpenAI CLI](https://developers.openai.com/api/docs/libraries/openai-cli). This project focuses on interactive chat with local history and a [Go wrapper for Codex](codex/README.md). Both CLIs install an executable named `openai` and use different command syntax.
+- [Chat in the terminal](#interactive-chat-and-local-sessions) with a hosted or local model. Search saved conversations, resume a session, or fork just the last few exchanges.
+- [Compose shell commands](#compose-commands-with-pipes) with stdin and JSON output, or [try the CLI offline](#try-the-cli-offline) without an API key.
+- [Use local Dots](#dots) to keep separate instructions and history for recurring tasks and check on background runs.
+- In Go, [wait for a background response](hosted), [decode structured output](structured), [handle function calls](toolcall), or [drive the Codex CLI](codex/README.md).
 
 ## Install
 
-Use `openai --version` to confirm which CLI is on your PATH. `openai version -o json` reports the module, version, available revision, Go runtime and target platform without reading API credentials.
+This project and the [official OpenAI CLI](https://developers.openai.com/api/docs/libraries/openai-cli) both install an executable named `openai` and use different command syntax. Use `openai --version` to confirm which CLI is on your PATH. `openai version -o json` reports the module, version, available revision, Go runtime and target platform without reading API credentials.
 
 Requires Go 1.27.1 or newer. If you want this project to provide the `openai` command, run
 
