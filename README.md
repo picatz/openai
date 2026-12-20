@@ -403,6 +403,10 @@ Historical live integration examples are separately gated. Running them requires
 
 This modernization is staged: the CLI/SDK/test foundations and Bubble Tea interface precede provider proxy and newer API capabilities. Live-service and real-device verification is separate from mock coverage.
 
+### Inspect local storage
+
+`openai storage inspect` reports file counts and logical bytes in the selected history directory, including its ChatGPT accounts. Use `--history-dir` to select another root and `-o json` for scripts. It counts regular files by location and extension without reading their contents. It skips symlinks and excludes credentials, browser storage and legacy caches. A missing directory reports zero usage.
+
 ## Decisions (public beta)
 
 The native Decisions endpoint evaluates typed predicates, choices, and ordered scores. This first interface accepts text, including stdin; it does not translate Decisions into Chat/Responses requests on other providers.
