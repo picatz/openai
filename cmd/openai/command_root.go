@@ -61,7 +61,7 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 				return fmt.Errorf("output must be text or json")
 			}
 			opts := app.platformOptions(cmd)
-			if cmd.Parent() != nil && cmd.Parent().Name() == "files" && cmd.Parent().Parent() == cmd.Root() {
+			if cmd.Parent() != nil && (cmd.Parent().Name() == "files" || cmd.Parent().Name() == "batches") && cmd.Parent().Parent() == cmd.Root() {
 				opts = append(opts, option.WithHTTPClient(&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}))
 			}
 			if app.baseURL != "" {
@@ -91,7 +91,7 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	root.Version = build.String()
 	root.SetVersionTemplate("{{.Version}}\n")
 	root.AddCommand(newVersionCommand(build))
-	root.AddCommand(newModelsCommand(app), newRemoteFilesCommand(app), newToolsCommand())
+	root.AddCommand(newModelsCommand(app), newRemoteFilesCommand(app), newBatchesCommand(app), newToolsCommand())
 	app.addCommands(root)
 	return root
 }
