@@ -56,16 +56,9 @@ func (app *application) sendSessionPrompt(cmd *cobra.Command, session conversati
 
 // generateTurn stages a complete reply in memory. The caller owns the commit.
 func generateTurn(ctx context.Context, backend conversation.Backend, session *conversation.Session, prompt string, webSearch bool, emit func(string) error) (conversation.Result, error) {
-	messages := append(append([]conversation.Message(nil), session.Messages...), conversation.Message{Role: "user", Content: prompt})
-	result, err := backend.Generate(ctx, conversation.Request{API: session.API, Model: session.Model, Messages: messages, ResponsesItems: session.ResponsesItems, WebSearch: webSearch}, emit)
-	if err != nil {
-		return result, err
+	result, err := backend.Generate(ctx, session.Request(prompt, webSearch), emit)
+	if err == nil {
+		session.AppendTurn(prompt, result)
 	}
-	session.Messages = append(messages, conversation.Message{Role: "assistant", Content: result.Text})
-	session.ResponsesItems = result.ResponsesItems
-	session.LastResponseID = result.ResponseID
-	session.Usage.Input += result.Usage.Input
-	session.Usage.Output += result.Usage.Output
-	session.Usage.Total += result.Usage.Total
-	return result, nil
+	return result, err
 }

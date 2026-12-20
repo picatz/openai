@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"slices"
 	"time"
 	"uuid"
 )
@@ -99,4 +100,20 @@ func CloneItems(items []json.RawMessage) []json.RawMessage {
 		out[i] = append(json.RawMessage(nil), item...)
 	}
 	return out
+}
+
+// Request snapshots a pending turn. A backend may retain or modify its input
+// without changing the session, even when generation fails.
+func (s Session) Request(prompt string, webSearch bool) Request {
+	return Request{API: s.API, Model: s.Model, Messages: append(slices.Clone(s.Messages), Message{Role: "user", Content: prompt}), ResponsesItems: CloneItems(s.ResponsesItems), WebSearch: webSearch}
+}
+
+// AppendTurn records one completed exchange. The caller decides when to save it.
+func (s *Session) AppendTurn(prompt string, result Result) {
+	s.Messages = append(s.Messages, Message{Role: "user", Content: prompt}, Message{Role: "assistant", Content: result.Text})
+	s.ResponsesItems = CloneItems(result.ResponsesItems)
+	s.LastResponseID = result.ResponseID
+	s.Usage.Input += result.Usage.Input
+	s.Usage.Output += result.Usage.Output
+	s.Usage.Total += result.Usage.Total
 }
