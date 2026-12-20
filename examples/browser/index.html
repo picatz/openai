@@ -81,9 +81,12 @@ async function check() {
     const preview = await run('delete', id);
     if (preview.code || preview.output.deleted) throw Error('Preview failed');
     const rev = preview.output.revision;
-    const conflict = await run('delete', id, '--apply', '--if-revision', String(rev + 1));
+    const created = preview.output.created;
+    const stale = await run('delete', id, '--apply', '--if-created', '2000-01-01T00:00:00Z', '--if-revision', String(rev));
+    if (stale.code !== 1 || !stale.stderr.includes('session changed')) throw Error('Replacement deletion accepted');
+    const conflict = await run('delete', id, '--apply', '--if-created', created, '--if-revision', String(rev + 1));
     if (conflict.code !== 1 || !conflict.stderr.includes('session changed')) throw Error('Stale deletion accepted');
-    const removed = await run('delete', id, '--apply', '--if-revision', String(rev));
+    const removed = await run('delete', id, '--apply', '--if-created', created, '--if-revision', String(rev));
     if (removed.code || !removed.output.deleted) throw Error('Deletion failed');
   }
   const after = await run('list');
