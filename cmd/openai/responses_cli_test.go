@@ -286,3 +286,28 @@ func TestResponseEvents(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteResponsePreview(t *testing.T) {
+	calls := 0
+	transport := func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.Method != "DELETE" || r.URL.Path != "/v1/responses/resp_test" {
+			t.Fatal(r.URL)
+		}
+		return fakeResponse(r, 200, "application/json", `{"deleted":true}`), nil
+	}
+	for _, args := range [][]string{{"get", ".."}, {"delete", "..", "--apply"}, {"delete", "resp_test", "--stream", "--apply"}} {
+		if _, _, err := executeTest(t, append([]string{"responses"}, args...), "", transport); err == nil || calls != 0 {
+			t.Fatal(err, calls)
+		}
+	}
+	args := []string{"responses", "delete", "resp_test", "-o", "json"}
+	out, _, err := executeTest(t, args, "", transport)
+	if err != nil || calls != 0 || !strings.Contains(out, `"deleted":false`) {
+		t.Fatal(out, err, calls)
+	}
+	out, _, err = executeTest(t, append(args, "--apply"), "", transport)
+	if err != nil || calls != 1 || !strings.Contains(out, `"deleted":true`) {
+		t.Fatal(out, err, calls)
+	}
+}
