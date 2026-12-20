@@ -155,7 +155,7 @@ func newLiveCommand(app *application) *cobra.Command {
 			}
 			defer finishControls()
 		}
-		socket, err := liveclient.Dial(cmd.Context(), liveclient.ConnectionConfig{BaseURL: app.baseURL, APIKey: os.Getenv("OPENAI_API_KEY"), Organization: os.Getenv("OPENAI_ORG_ID"), Project: os.Getenv("OPENAI_PROJECT_ID")})
+		socket, err := liveclient.Dial(cmd.Context(), liveclient.ConnectionConfig{BaseURL: app.baseURL, APIKey: app.apiEnv("API_KEY"), Organization: app.apiEnv("ORG_ID"), Project: app.apiEnv("PROJECT_ID")})
 		if err != nil {
 			return err
 		}

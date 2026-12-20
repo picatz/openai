@@ -65,7 +65,7 @@ func measureHistory(ctx context.Context, root string) (historyUsage, error) {
 			return err
 		}
 		parts := strings.Split(filepath.ToSlash(rel), "/")
-		if parts[0] == "chatgpt" {
+		if parts[0] == "chatgpt" || parts[0] == "profiles" {
 			if len(parts) <= 2 {
 				return nil
 			}
