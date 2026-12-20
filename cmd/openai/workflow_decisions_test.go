@@ -29,7 +29,7 @@ func TestWorkflowDecisions(t *testing.T) {
 	}))
 	defer srv.Close()
 	root := filepath.Join("..", "..", "examples", "workflow")
-	source, err := os.ReadFile(filepath.Join(root, "questions.json"))
+	source, err := os.ReadFile(filepath.Join(root, "..", "decisions", "questions.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

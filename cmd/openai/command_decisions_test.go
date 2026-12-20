@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/picatz/openai/decisions"
 )
 
 func TestDecisionQuestions(t *testing.T) {
@@ -95,6 +97,30 @@ func TestDecisionRefusalIsAValidOutcome(t *testing.T) {
 		}
 		if format == "text" && out != "result\trefusal\n" || format == "json" && (!json.Valid([]byte(out)) || !strings.Contains(out, `"type":"refusal"`)) {
 			t.Fatalf("out=%q", out)
+		}
+	}
+}
+
+func TestDecisionsBatch(t *testing.T) {
+	path := "../../examples/decisions/questions.json"
+	for _, format := range []string{"text", "json"} {
+		calls := 0
+		out, _, err := executeTest(t, []string{"decisions", "batch", "--questions", path, "-o", format, "--model", "override"}, "Refund needed", func(r *http.Request) (*http.Response, error) {
+			calls++
+			var req decisions.Request
+			if r.URL.Path != "/v1/decisions" || json.NewDecoder(r.Body).Decode(&req) != nil || req.Input != "Refund needed" || req.Model != "override" || len(req.Questions) != 3 {
+				t.Fatal("unexpected batch")
+			}
+			return fakeResponse(r, 200, "application/json", `{"answers":[{"name":"team","type":"choice","choice":"billing"},{"name":"blocked","type":"predicate","probability":0.2},{"name":"impact","type":"refusal"}],"future":1}`), nil
+		})
+		if err != nil || calls != 1 || !strings.Contains(out, "refusal") || !strings.Contains(out, "billing") {
+			t.Fatal(out, err)
+		}
+		if format == "json" && (!json.Valid([]byte(out)) || !strings.Contains(out, "future")) {
+			t.Fatal(out)
+		}
+		if format == "text" && strings.Count(out, "\n") != 3 {
+			t.Fatal(out)
 		}
 	}
 }
