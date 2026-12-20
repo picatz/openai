@@ -70,3 +70,31 @@ func TestStorageCheck(t *testing.T) {
 		t.Fatal("changed corrupt record")
 	}
 }
+
+func TestPartialHistory(t *testing.T) {
+	root := t.TempDir()
+	run := func(input string, args ...string) (string, error) {
+		out, _, err := executeTest(t, append(args, "--history-dir", root), input, nil)
+		return out, err
+	}
+	if _, err := run("", "dots", "create", "healthy"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := run("", "dots", "export", "healthy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := run(data, "sessions", "import")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ kind, dir, want string }{{"sessions", root, strings.TrimSpace(id)}, {"dots", filepath.Join(root, "dots"), "healthy"}} {
+		if err := os.WriteFile(filepath.Join(tc.dir, "private.json"), []byte("{"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := run("", tc.kind, "list", "-o", "json")
+		if err == nil || strings.Contains(err.Error(), "private") || !strings.Contains(err.Error(), "1 unreadable") || !json.Valid([]byte(out)) || !strings.Contains(out, tc.want) {
+			t.Fatal(out, err)
+		}
+	}
+}

@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -124,9 +125,9 @@ func newSessionListCommand(app *application) *cobra.Command {
 		if app.historyDir == "" {
 			return fmt.Errorf("missing history directory")
 		}
-		sessions, err := (conversation.Store{Dir: app.historyDir}).List()
-		if err != nil {
-			return err
+		sessions, listErr := (conversation.Store{Dir: app.historyDir}).List()
+		if _, partial := listErr.(conversation.PartialListError); listErr != nil && !partial {
+			return listErr
 		}
 		if limit > 0 && limit < len(sessions) {
 			sessions = sessions[:limit]
@@ -138,7 +139,7 @@ func newSessionListCommand(app *application) *cobra.Command {
 				for i, s := range sessions {
 					ids[i] = s.ID
 				}
-				return json.NewEncoder(out).Encode(ids)
+				return errors.Join(json.NewEncoder(out).Encode(ids), listErr)
 			}
 			type summary struct {
 				ID       string           `json:"id"`
@@ -151,9 +152,10 @@ func newSessionListCommand(app *application) *cobra.Command {
 			for _, s := range sessions {
 				rows = append(rows, summary{s.ID, s.API, s.Model, s.Title(), s.Endpoint})
 			}
-			return json.NewEncoder(out).Encode(rows)
+			return errors.Join(json.NewEncoder(out).Encode(rows), listErr)
 		}
 		for _, s := range sessions {
+			var err error
 			if idsOnly {
 				_, err = fmt.Fprintln(out, s.ID)
 			} else {
@@ -163,7 +165,7 @@ func newSessionListCommand(app *application) *cobra.Command {
 				return err
 			}
 		}
-		return nil
+		return listErr
 	}}
 	cmd.Flags().IntVar(&limit, "limit", 0, "Show at most this many sessions (default all)")
 	cmd.Flags().BoolVar(&idsOnly, "ids-only", false, "Print only session IDs, one per line or as a JSON array")

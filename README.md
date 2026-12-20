@@ -544,6 +544,8 @@ To remove a local transcript, preview with `openai sessions delete ID` or `opena
 
 ### Inspect local storage
 
+When individual records are unreadable, `sessions list` and `dots list` still emit healthy records and exit nonzero to flag incomplete results. The session picker remains usable.
+
 Run `openai storage check -o json` to check whether saved sessions and Dots can be loaded. It reports counts, continues past damaged records, and exits nonzero on failure. Add `--details` for relative paths or `--profile NAME` to narrow the scan. It skips symlinks and run logs. Back up the directory before repairs. You can export a healthy session by ID even if another file prevents listing.
 
 
