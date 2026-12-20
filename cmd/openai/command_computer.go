@@ -16,6 +16,7 @@ import (
 
 func newComputerCommand() *cobra.Command {
 	root := &cobra.Command{Use: "computer", Short: "Prepare Responses screenshots offline from a reviewed PNG"}
+	root.PersistentPreRunE = offlineFlags
 	var frame, digest string
 	observe := &cobra.Command{Use: "observe", Short: "Answer one screenshot call from stdin with a specific reviewed PNG", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

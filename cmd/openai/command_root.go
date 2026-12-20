@@ -79,6 +79,10 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 	root.PersistentFlags().StringVarP(&app.output, "output", "o", "text", "Output format: text or json")
 	root.PersistentFlags().BoolVar(&app.stream, "stream", false, "Stream response text; JSON emits one completed response")
 	root.PersistentFlags().BoolVar(&app.webSearch, "web-search", false, "Enable the Responses web search tool")
+	build := currentBuild()
+	root.Version = build.String()
+	root.SetVersionTemplate("{{.Version}}\n")
+	root.AddCommand(newVersionCommand(build))
 	app.addCommands(root)
 	root.AddCommand(newModelsCommand(app), newToolsCommand())
 	return root
@@ -87,4 +91,19 @@ func newRootCommand(options ...option.RequestOption) *cobra.Command {
 func validBaseURL(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && u.Hostname() != "" && (u.Scheme == "https" || u.Scheme == "http") && u.User == nil && u.RawQuery == "" && !u.ForceQuery && u.Fragment == ""
+}
+
+// Pure local commands override the root's client setup. Invalid environment
+// defaults are irrelevant, but reject explicit options we cannot honor.
+func offlineFlags(cmd *cobra.Command, _ []string) error {
+	for _, name := range []string{"base-url", "model", "web-search", "stream", "session", "legacy", "temporary", "timeout", "history-dir"} {
+		if cmd.Flags().Changed(name) {
+			return fmt.Errorf("--%s is unsupported for %s", name, cmd.CommandPath())
+		}
+	}
+	format, _ := cmd.Flags().GetString("output")
+	if format != "text" && format != "json" {
+		return fmt.Errorf("output must be text or json")
+	}
+	return nil
 }

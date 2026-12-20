@@ -9,6 +9,7 @@ import (
 
 func newToolsCommand() *cobra.Command {
 	root := &cobra.Command{Use: "tools", Short: "Read and format Responses function calls offline"}
+	root.PersistentPreRunE = offlineFlags
 	args := &cobra.Command{Use: "arguments <expected-name>", Short: "Validate one direct function call on stdin and print its argument object", Args: cobra.ExactArgs(1)}
 	output := &cobra.Command{Use: "output <call-id>", Short: "Wrap stdin text as a function_call_output item", Args: cobra.ExactArgs(1)}
 	run := func(cmd *cobra.Command, argv []string) error {
