@@ -98,7 +98,8 @@ func TestPlanIsolation(t *testing.T) {
 	if preview := run("dots", "delete", "editor", "--chatgpt", "default"); !strings.Contains(preview, "--if-revision 2") {
 		t.Fatal(preview)
 	}
-	run("dots", "delete", "editor", "--apply", "--if-revision", "2", "--chatgpt", "default")
+	flags := confirmDelete(t, run("dots", "delete", "editor", "--chatgpt", "default", "-o", "json"))
+	run(append([]string{"dots", "delete", "editor", "--chatgpt", "default"}, flags...)...)
 	if out := run("dots", "list", "--chatgpt", "default", "-o", "json"); strings.TrimSpace(out) != "[]" {
 		t.Fatal(out)
 	}
